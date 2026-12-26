@@ -72,10 +72,24 @@
   .stage-bar {
     display: flex; justify-content: space-between; align-items: center;
     padding: 8px 14px; background: var(--surface); border-bottom: 1px solid var(--border); gap: 8px;
+    z-index: 2;
   }
   .pdf-stage.controls-bottom .stage-bar { border-bottom: none; border-top: 1px solid var(--border); }
 
-  iframe#pdf-viewer { flex: 1; width: 100%; border: none; background: #525659; }
+  /* PDF Wrapper + Color Filter / Tint Overlay */
+  .pdf-wrapper {
+    flex: 1; position: relative; display: flex; width: 100%; height: 100%; overflow: hidden;
+  }
+  iframe#pdf-viewer {
+    flex: 1; width: 100%; height: 100%; border: none; background: #525659;
+    transition: filter 0.2s ease;
+  }
+  #pdf-tint-overlay {
+    position: absolute; inset: 0; pointer-events: none;
+    mix-blend-mode: multiply; background-color: transparent;
+    transition: background-color 0.2s ease; z-index: 1;
+  }
+
   .empty-stage {
     flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
     color: var(--text-muted); text-align: center; padding: 20px;
@@ -95,6 +109,10 @@
     background: var(--bg); color: var(--text); border: 1px solid var(--border);
     padding: 9px 10px; border-radius: 6px; font-size: 14px;
   }
+  input[type="color"] {
+    background: var(--bg); border: 1px solid var(--border); border-radius: 6px;
+    width: 48px; height: 38px; padding: 2px; cursor: pointer;
+  }
   .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 
   .edit-row {
@@ -109,6 +127,11 @@
   .lang-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .lang-row { display: flex; flex-direction: column; gap: 4px; background: var(--surface-light); padding: 10px; border-radius: 6px; }
   .lang-row label { font-size: 12px; color: var(--text-muted); }
+
+  .swatch-btn {
+    border: 2px solid var(--border); padding: 8px 12px; border-radius: 8px; font-size: 13px;
+  }
+  .swatch-btn.selected { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
 
   @media (max-width: 768px) {
     #use-view:not(.layout-bottom) { flex-direction: column; }
@@ -151,7 +174,7 @@
           <strong id="stage-song-title" style="display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">---</strong>
           <div id="stage-cue-info" style="font-size:12px; color:#fbbf24;"></div>
         </div>
-        <div style="display:flex; gap:6px; align-items:center;">
+        <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
           <div id="stage-custom-functions" class="custom-plugin-bar"></div>
           <button onclick="triggerCurrentCues()" data-i18n="send_cues">⚡ Send Cues</button>
           <button onclick="stepSong(1)" data-i18n="next_song">Next ▶</button>
@@ -162,7 +185,11 @@
         <h2 data-i18n="no_song_selected">Blank Playlist / No Sheet Loaded</h2>
         <p data-i18n="go_to_edit_hint">Tap 'Edit' at the top to add PDF songs and build your playlist.</p>
       </div>
-      <iframe id="pdf-viewer" style="display:none;"></iframe>
+
+      <div id="pdf-wrapper" class="pdf-wrapper" style="display:none;">
+        <iframe id="pdf-viewer"></iframe>
+        <div id="pdf-tint-overlay"></div>
+      </div>
     </div>
   </section>
 
@@ -258,6 +285,29 @@
 
     <!-- TAB 5: LAYOUT & OPTIONS -->
     <div id="panel-layout" class="panel">
+      <!-- SHEET COLOR & TINT CARD -->
+      <div class="card">
+        <h3 data-i18n="sheet_color_title">Sheet Music Paper Color & Night Mode</h3>
+        <p style="font-size:13px; color:var(--text-muted); margin-top:0;" data-i18n="sheet_color_desc">
+          Reduce stage glare with warm paper tints, night mode inversion, or pick any custom color from the color wheel.
+        </p>
+
+        <div id="sheet-color-presets" class="toolbar"></div>
+
+        <div class="toolbar" style="border-top:1px solid var(--border); padding-top:10px; margin-bottom:0;">
+          <label style="display:inline-flex; align-items:center; gap:8px; font-weight:600;">
+            <span data-i18n="custom_color_wheel">Custom Color Wheel:</span>
+            <input type="color" id="sheet-color-wheel" value="#fff8e7" onchange="setSheetColor('custom', this.value)">
+          </label>
+
+          <label style="display:inline-flex; align-items:center; gap:8px; margin-left:16px; cursor:pointer;">
+            <input type="checkbox" id="chk-sheet-invert" onchange="toggleSheetInvert(this.checked)">
+            <span data-i18n="invert_dark_mode">Dark Mode (Invert Black & White)</span>
+          </label>
+        </div>
+      </div>
+
+      <!-- SCREEN LAYOUT CARD -->
       <div class="card">
         <h3 data-i18n="layout_settings">Screen Layout & Button Positions</h3>
         <div class="lang-grid">
@@ -279,6 +329,7 @@
         </div>
       </div>
 
+      <!-- OPTIONAL FUNCTIONS CARD -->
       <div class="card">
         <h3 data-i18n="opt_custom_funcs">Optional Functions (Choose Where They Appear)</h3>
         <p style="font-size:13px; color:var(--text-muted);">
@@ -292,15 +343,39 @@
 
 <script>
 /* ==========================================================================
-   ★ EASY EXTENSION ZONE 1: ADD NEW FUNCTIONS & CHOOSE WHERE THEY APPEAR ★
+   ★ EASY EXTENSION ZONE 1: SHEET COLOR PRESETS (ADD MORE COLORS HERE) ★
+   ========================================================================== */
+const SHEET_COLOR_PRESETS = [
+  { id: "normal",   label_en: "⚪ Standard White", label_fr: "⚪ Blanc Standard",  color: "transparent", invert: false },
+  { id: "cream",    label_en: "📜 Warm Cream",     label_fr: "📜 Crème Doux",     color: "#fdf3d7",     invert: false },
+  { id: "sepia",    label_en: "🏜️ Sepia Paper",    label_fr: "🏜️ Papier Sépia",   color: "#f4e4c1",     invert: false },
+  { id: "mint",     label_en: "🌿 Soft Mint",      label_fr: "🌿 Vert Menthe",    color: "#e2f5ea",     invert: false },
+  { id: "sky",      label_en: "💧 Soft Blue",      label_fr: "💧 Bleu Doux",      color: "#e3f0ff",     invert: false },
+  { id: "night",    label_en: "🌙 Night Mode",     label_fr: "🌙 Mode Nuit",      color: "transparent", invert: true  },
+  { id: "night_amber", label_en: "🔥 Night Amber", label_fr: "🔥 Nuit Ambrée",    color: "#ffcf87",     invert: true  }
+];
+
+/* ==========================================================================
+   ★ EASY EXTENSION ZONE 2: ADD NEW FUNCTIONS & CHOOSE WHERE THEY APPEAR ★
    ========================================================================== */
 const CUSTOM_FUNCTIONS = [
+  {
+    id: "cycle_sheet_color",
+    label_en: "🎨 Sheet Tint",
+    label_fr: "🎨 Couleur Page",
+    defaultLocation: "stage",
+    action: function() {
+      const idx = SHEET_COLOR_PRESETS.findIndex(p => p.id === state.sheetStyle.presetId);
+      const next = SHEET_COLOR_PRESETS[(idx + 1) % SHEET_COLOR_PRESETS.length];
+      setSheetColor(next.id, next.color, next.invert);
+    }
+  },
   {
     id: "visual_metronome",
     label_en: "⏱ Flash Tempo",
     label_fr: "⏱ Tempo Visuel",
     defaultLocation: "stage",
-    action: function(currentSong, currentItem) {
+    action: function() {
       const stage = document.getElementById("pdf-stage");
       stage.style.outline = "6px solid #10b981";
       setTimeout(() => stage.style.outline = "none", 250);
@@ -322,7 +397,7 @@ const CUSTOM_FUNCTIONS = [
 ];
 
 /* ==========================================================================
-   ★ EASY EXTENSION ZONE 2: ADD NEW CUE / HARDWARE TRIGGER TYPES ★
+   ★ EASY EXTENSION ZONE 3: ADD NEW CUE / HARDWARE TRIGGER TYPES ★
    ========================================================================== */
 const CUSTOM_CUE_TYPES = {
   MIDI_PC: {
@@ -381,6 +456,10 @@ const DEFAULT_LABELS = {
     import_desc: "Select a .json playlist file received from another phone or tablet.",
     customize_labels: "Edit Button & Menu Names",
     reset_defaults: "Reset Defaults",
+    sheet_color_title: "Sheet Music Paper Color & Night Mode",
+    sheet_color_desc: "Reduce stage glare with warm paper tints, night mode inversion, or pick any custom color from the color wheel.",
+    custom_color_wheel: "Custom Color Wheel:",
+    invert_dark_mode: "Dark Mode (Invert Black & White)",
     layout_settings: "Screen Layout & Button Positions",
     opt_sidebar_pos: "Song List Position (Use Mode)",
     opt_controls_pos: "Prev / Next / Cue Bar Position",
@@ -418,6 +497,10 @@ const DEFAULT_LABELS = {
     import_desc: "Importer un fichier .json reçu d'un autre téléphone ou tablette.",
     customize_labels: "Modifier les noms des boutons",
     reset_defaults: "Réinitialiser",
+    sheet_color_title: "Couleur des partitions & Mode Nuit",
+    sheet_color_desc: "Réduisez l'éblouissement sur scène avec des teintes douces, le mode nuit ou la roue des couleurs.",
+    custom_color_wheel: "Roue des couleurs personnalisée :",
+    invert_dark_mode: "Mode Nuit (Inverser noir et blanc)",
     layout_settings: "Disposition de l'écran et des boutons",
     opt_sidebar_pos: "Position de la liste des morceaux",
     opt_controls_pos: "Position de la barre Préc. / Suiv. / Cues",
@@ -433,6 +516,7 @@ let state = {
   lang: 'en',
   labels: JSON.parse(JSON.stringify(DEFAULT_LABELS)),
   layout: { sidebarPos: 'left', controlsPos: 'top' },
+  sheetStyle: { presetId: 'normal', color: 'transparent', invert: false },
   funcLocations: {},
   songs: {},
   playlists: {},
@@ -447,7 +531,7 @@ let currentBlobUrl = null;
 
 function initDB() {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open("SheetMusicCueDB_v2", 1);
+    const req = indexedDB.open("SheetMusicCueDB_v3", 1);
     req.onupgradeneeded = (e) => {
       const database = e.target.result;
       if (!database.objectStoreNames.contains("appState")) {
@@ -476,6 +560,7 @@ async function loadState() {
         state = { ...state, ...req.result };
         if (!state.labels) state.labels = JSON.parse(JSON.stringify(DEFAULT_LABELS));
         if (!state.layout) state.layout = { sidebarPos: 'left', controlsPos: 'top' };
+        if (!state.sheetStyle) state.sheetStyle = { presetId: 'normal', color: 'transparent', invert: false };
         if (!state.funcLocations) state.funcLocations = {};
       }
       resolve();
@@ -512,6 +597,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   }
 
   applyLayoutSettings();
+  applySheetStyle();
   applyTranslations();
   renderCustomFunctions();
   refreshAllUI();
@@ -519,7 +605,59 @@ window.addEventListener("DOMContentLoaded", async () => {
 });
 
 /* ==========================================================================
-   4. MIDI & CUE EXECUTION ENGINE
+   4. SHEET COLOR & TINT ENGINE
+   ========================================================================== */
+function setSheetColor(presetId, colorValue, forceInvert = null) {
+  state.sheetStyle.presetId = presetId;
+  state.sheetStyle.color = colorValue;
+  if (forceInvert !== null) {
+    state.sheetStyle.invert = forceInvert;
+  }
+  saveState();
+  applySheetStyle();
+  renderSheetColorPresets();
+}
+
+function toggleSheetInvert(isChecked) {
+  state.sheetStyle.invert = isChecked;
+  saveState();
+  applySheetStyle();
+}
+
+function applySheetStyle() {
+  const overlay = document.getElementById("pdf-tint-overlay");
+  const viewer = document.getElementById("pdf-viewer");
+  const invertChk = document.getElementById("chk-sheet-invert");
+  const wheelInput = document.getElementById("sheet-color-wheel");
+
+  overlay.style.backgroundColor = state.sheetStyle.color || "transparent";
+  viewer.style.filter = state.sheetStyle.invert ? "invert(0.92) hue-rotate(180deg)" : "none";
+
+  if (invertChk) invertChk.checked = !!state.sheetStyle.invert;
+  if (wheelInput && state.sheetStyle.color && state.sheetStyle.color.startsWith("#")) {
+    wheelInput.value = state.sheetStyle.color;
+  }
+}
+
+function renderSheetColorPresets() {
+  const container = document.getElementById("sheet-color-presets");
+  if (!container) return;
+  container.innerHTML = "";
+
+  SHEET_COLOR_PRESETS.forEach(preset => {
+    const btn = document.createElement("button");
+    btn.className = "swatch-btn" + (state.sheetStyle.presetId === preset.id ? " selected" : "");
+    btn.textContent = state.lang === "fr" ? preset.label_fr : preset.label_en;
+    if (preset.color !== "transparent") {
+      btn.style.borderLeft = `12px solid ${preset.color}`;
+    }
+    btn.onclick = () => setSheetColor(preset.id, preset.color, preset.invert);
+    container.appendChild(btn);
+  });
+}
+
+/* ==========================================================================
+   5. MIDI & CUE EXECUTION ENGINE
    ========================================================================== */
 async function initMIDI() {
   const statusEl = document.getElementById("midi-status");
@@ -570,7 +708,7 @@ function executeSongCues(item) {
 }
 
 /* ==========================================================================
-   5. LAYOUT, LANGUAGE & CUSTOM FUNCTIONS RENDERER
+   6. LAYOUT, LANGUAGE & CUSTOM FUNCTIONS RENDERER
    ========================================================================== */
 function updateLayoutSetting(key, val) {
   state.layout[key] = val;
@@ -656,6 +794,7 @@ function toggleLanguage() {
   saveState();
   applyTranslations();
   renderCustomFunctions();
+  renderSheetColorPresets();
   renderLabelEditor();
 }
 
@@ -698,7 +837,7 @@ function resetLabels() {
 }
 
 /* ==========================================================================
-   6. USE MODE
+   7. USE MODE
    ========================================================================== */
 function loadPlaylistInUse(playlistId) {
   state.lastPlaylistId = playlistId;
@@ -747,6 +886,7 @@ function selectSongToPerform(index) {
   document.getElementById("stage-cue-info").textContent = "";
   executeSongCues(item);
 
+  const wrapper = document.getElementById("pdf-wrapper");
   const viewer = document.getElementById("pdf-viewer");
   const empty = document.getElementById("empty-stage");
   if (currentBlobUrl) URL.revokeObjectURL(currentBlobUrl);
@@ -758,7 +898,7 @@ function selectSongToPerform(index) {
   currentBlobUrl = URL.createObjectURL(blob);
 
   viewer.src = currentBlobUrl;
-  viewer.style.display = "block";
+  wrapper.style.display = "flex";
   empty.style.display = "none";
 }
 
@@ -777,14 +917,14 @@ function stepSong(delta) {
 }
 
 function showEmptyStage() {
-  document.getElementById("pdf-viewer").style.display = "none";
+  document.getElementById("pdf-wrapper").style.display = "none";
   document.getElementById("empty-stage").style.display = "flex";
   document.getElementById("stage-song-title").textContent = "---";
   document.getElementById("stage-cue-info").textContent = "";
 }
 
 /* ==========================================================================
-   7. EDIT MODE (5-LEVEL UNDO, COPY/PASTE, MULTI-CUES, LIBRARY)
+   8. EDIT MODE (5-LEVEL UNDO, COPY/PASTE, MULTI-CUES, LIBRARY)
    ========================================================================== */
 function pushUndo() {
   undoStack.push(JSON.stringify(state.playlists));
@@ -957,11 +1097,12 @@ function renameSong(songId, newTitle) {
 }
 
 /* ==========================================================================
-   8. REFRESH UI
+   9. REFRESH UI
    ========================================================================== */
 function refreshAllUI() {
   updateUndoPasteButtons();
   renderLabelEditor();
+  renderSheetColorPresets();
 
   ["use-playlist-select", "edit-playlist-select", "export-playlist-select"].forEach(selId => {
     const sel = document.getElementById(selId);
@@ -1049,7 +1190,7 @@ function refreshAllUI() {
 }
 
 /* ==========================================================================
-   9. DEVICE-TO-DEVICE TRANSFER
+   10. DEVICE-TO-DEVICE TRANSFER
    ========================================================================== */
 function exportPlaylistPackage() {
   const plId = document.getElementById("export-playlist-select").value;
@@ -1061,7 +1202,7 @@ function exportPlaylistPackage() {
     if (state.songs[item.songId]) bundledSongs[item.songId] = state.songs[item.songId];
   });
 
-  const pkg = { version: 2, exportedAt: new Date().toISOString(), playlist: pl, songs: bundledSongs };
+  const pkg = { version: 3, exportedAt: new Date().toISOString(), playlist: pl, songs: bundledSongs };
   const blob = new Blob([JSON.stringify(pkg)], { type: "application/json" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
