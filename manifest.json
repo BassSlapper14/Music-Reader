@@ -1,0 +1,19 @@
+{
+  "name": "Setlist & Cue Manager (Offline)",
+  "short_name": "Setlist Cue",
+  "description": "Offline setlist and PDF sheet music cue manager",
+  "start_url": "./SetlistManager-v3.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#121212",
+  "theme_color": "#121212",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

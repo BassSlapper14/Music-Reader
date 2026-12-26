@@ -2,7 +2,14 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#121212">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
 <title>Setlist & Cue Manager (Offline)</title>
 <style>
   :root {
@@ -19,7 +26,8 @@
   }
 
   * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
-  body { margin: 0; padding: 0; background: var(--bg); color: var(--text); height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+  html { overscroll-behavior-y: contain; }
+  body { margin: 0; padding: 0; background: var(--bg); color: var(--text); height: 100vh; height: 100dvh; display: flex; flex-direction: column; overflow: hidden; overscroll-behavior-y: contain; }
 
   header {
     display: flex; justify-content: space-between; align-items: center;
@@ -79,7 +87,9 @@
   /* PDF Wrapper + Color Filter / Tint Overlay */
   .pdf-wrapper {
     flex: 1; position: relative; display: flex; width: 100%; height: 100%; overflow: hidden;
+    touch-action: pan-y pinch-zoom;
   }
+  #use-view.sidebar-hidden .sidebar { display: none; }
   iframe#pdf-viewer {
     flex: 1; width: 100%; height: 100%; border: none; background: #525659;
     transition: filter 0.2s ease;
@@ -134,9 +144,25 @@
   .swatch-btn.selected { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
 
   @media (max-width: 768px) {
+    header { padding: 6px 8px; gap: 5px; }
+    header button { min-height: 42px; padding: 8px 10px; }
+    #midi-status { display: none; }
     #use-view:not(.layout-bottom) { flex-direction: column; }
-    #use-view:not(.layout-bottom) .sidebar { width: 100%; height: 35%; border-right: none; border-bottom: 1px solid var(--border); }
+    #use-view:not(.layout-bottom) .sidebar { width: 100%; height: 32%; max-height: 260px; border-right: none; border-bottom: 1px solid var(--border); }
+    #use-view.layout-bottom .sidebar { height: 32%; max-height: 260px; }
+    .stage-bar { padding: 6px 8px; }
+    .stage-bar button { min-height: 44px; padding: 8px 9px; font-size: 13px; }
+    .sub-nav { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    .sub-nav button { flex: 0 0 auto; min-height: 44px; }
+    #edit-view { padding: 8px; }
     .grid-2, .lang-grid { grid-template-columns: 1fr; }
+    input[type="text"], input[type="number"], select { min-height: 44px; font-size: 16px; }
+    .song-item { min-height: 48px; }
+  }
+
+  @media (orientation: portrait) and (max-width: 768px) {
+    .sidebar-header { padding: 6px 8px; }
+    .song-list { padding: 6px; }
   }
 </style>
 </head>
@@ -329,6 +355,48 @@
         </div>
       </div>
 
+      <!-- TOUCH GESTURES CARD -->
+      <div class="card">
+        <h3 data-i18n="gesture_title">Gestures tactiles (Android / Mobile)</h3>
+        <p style="font-size:13px; color:var(--text-muted);" data-i18n="gesture_desc">
+          Configurez les actions de glissement dans la zone de partition. Les gestes sont inactifs en mode Edition.
+        </p>
+        <div class="lang-grid">
+          <div class="lang-row">
+            <label data-i18n="gesture_left">Glisser à gauche</label>
+            <select id="gesture-left" onchange="updateGestureSetting('left', this.value)"></select>
+          </div>
+          <div class="lang-row">
+            <label data-i18n="gesture_right">Glisser à droite</label>
+            <select id="gesture-right" onchange="updateGestureSetting('right', this.value)"></select>
+          </div>
+          <div class="lang-row">
+            <label data-i18n="gesture_up">Glisser vers le haut</label>
+            <select id="gesture-up" onchange="updateGestureSetting('up', this.value)"></select>
+          </div>
+          <div class="lang-row">
+            <label data-i18n="gesture_down">Glisser vers le bas</label>
+            <select id="gesture-down" onchange="updateGestureSetting('down', this.value)"></select>
+          </div>
+          <div class="lang-row">
+            <label data-i18n="gesture_threshold">Distance minimum</label>
+            <select id="gesture-threshold" onchange="updateGestureSetting('threshold', Number(this.value))">
+              <option value="40">40 px</option>
+              <option value="60">60 px</option>
+              <option value="80">80 px</option>
+              <option value="100">100 px</option>
+            </select>
+          </div>
+          <div class="lang-row">
+            <label data-i18n="gesture_vertical">Gestes verticaux</label>
+            <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
+              <input type="checkbox" id="gesture-vertical-enabled" onchange="updateGestureSetting('verticalEnabled', this.checked)">
+              <span data-i18n="gesture_vertical_enable">Autoriser Haut / Bas</span>
+            </label>
+          </div>
+        </div>
+      </div>
+
       <!-- OPTIONAL FUNCTIONS CARD -->
       <div class="card">
         <h3 data-i18n="opt_custom_funcs">Optional Functions (Choose Where They Appear)</h3>
@@ -463,7 +531,16 @@ const DEFAULT_LABELS = {
     layout_settings: "Screen Layout & Button Positions",
     opt_sidebar_pos: "Song List Position (Use Mode)",
     opt_controls_pos: "Prev / Next / Cue Bar Position",
-    opt_custom_funcs: "Optional Functions (Choose Where They Appear)"
+    opt_custom_funcs: "Optional Functions (Choose Where They Appear)",
+    gesture_title: "Touch Gestures (Android / Mobile)",
+    gesture_desc: "Configure the swipe actions for the sheet area. Gestures are disabled in Edit mode.",
+    gesture_left: "Swipe Left",
+    gesture_right: "Swipe Right",
+    gesture_up: "Swipe Up",
+    gesture_down: "Swipe Down",
+    gesture_threshold: "Minimum Distance",
+    gesture_vertical: "Vertical Gestures",
+    gesture_vertical_enable: "Enable Up / Down"
   },
   fr: {
     top_use: "Utiliser",
@@ -504,7 +581,16 @@ const DEFAULT_LABELS = {
     layout_settings: "Disposition de l'écran et des boutons",
     opt_sidebar_pos: "Position de la liste des morceaux",
     opt_controls_pos: "Position de la barre Préc. / Suiv. / Cues",
-    opt_custom_funcs: "Fonctions optionnelles (Emplacement)"
+    opt_custom_funcs: "Fonctions optionnelles (Emplacement)",
+    gesture_title: "Gestes tactiles (Android / Mobile)",
+    gesture_desc: "Configurez les actions de glissement dans la zone de partition. Les gestes sont inactifs en mode Édition.",
+    gesture_left: "Glisser à gauche",
+    gesture_right: "Glisser à droite",
+    gesture_up: "Glisser vers le haut",
+    gesture_down: "Glisser vers le bas",
+    gesture_threshold: "Distance minimum",
+    gesture_vertical: "Gestes verticaux",
+    gesture_vertical_enable: "Autoriser Haut / Bas"
   }
 };
 
@@ -517,6 +603,7 @@ let state = {
   labels: JSON.parse(JSON.stringify(DEFAULT_LABELS)),
   layout: { sidebarPos: 'left', controlsPos: 'top' },
   sheetStyle: { presetId: 'normal', color: 'transparent', invert: false },
+  gestures: { left: 'next', right: 'prev', up: 'disabled', down: 'disabled', threshold: 60, verticalEnabled: false },
   funcLocations: {},
   songs: {},
   playlists: {},
@@ -561,6 +648,7 @@ async function loadState() {
         if (!state.labels) state.labels = JSON.parse(JSON.stringify(DEFAULT_LABELS));
         if (!state.layout) state.layout = { sidebarPos: 'left', controlsPos: 'top' };
         if (!state.sheetStyle) state.sheetStyle = { presetId: 'normal', color: 'transparent', invert: false };
+        if (!state.gestures) state.gestures = { left: 'next', right: 'prev', up: 'disabled', down: 'disabled', threshold: 60, verticalEnabled: false };
         if (!state.funcLocations) state.funcLocations = {};
       }
       resolve();
@@ -574,7 +662,12 @@ async function loadState() {
 window.addEventListener("DOMContentLoaded", async () => {
   await initDB();
   await loadState();
+  loadGesturePreferences();
   initMIDI();
+  initSwipeGestures();
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("./sw.js").catch(() => {});
+  }
 
   CUSTOM_FUNCTIONS.forEach(fn => {
     if (!state.funcLocations[fn.id]) {
@@ -599,6 +692,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   applyLayoutSettings();
   applySheetStyle();
   applyTranslations();
+  renderGestureSettings();
   renderCustomFunctions();
   refreshAllUI();
   loadPlaylistInUse(state.lastPlaylistId);
@@ -729,6 +823,116 @@ function applyLayoutSettings() {
   document.getElementById("sel-controls-pos").value = state.layout.controlsPos;
 }
 
+function loadGesturePreferences() {
+  try {
+    const saved = JSON.parse(localStorage.getItem("setlistGesturePreferences"));
+    if (saved) state.gestures = { ...state.gestures, ...saved };
+  } catch (_) {}
+}
+
+function saveGesturePreferences() {
+  try {
+    localStorage.setItem("setlistGesturePreferences", JSON.stringify(state.gestures));
+  } catch (_) {}
+  saveState();
+}
+
+function renderGestureSettings() {
+  const actions = [
+    ["next", state.lang === "fr" ? "Morceau suivant" : "Next Song"],
+    ["prev", state.lang === "fr" ? "Morceau précédent" : "Previous Song"],
+    ["cues", state.lang === "fr" ? "Envoyer les Cues" : "Send Cues"],
+    ["dark", state.lang === "fr" ? "Activer/Désactiver le mode nuit" : "Toggle Dark Mode"],
+    ["list", state.lang === "fr" ? "Afficher/Masquer la liste" : "Show/Hide Song List"],
+    ["disabled", state.lang === "fr" ? "Aucune action" : "Disabled"]
+  ];
+
+  ["left", "right", "up", "down"].forEach(direction => {
+    const select = document.getElementById("gesture-" + direction);
+    if (!select) return;
+    select.innerHTML = "";
+    actions.forEach(([value, label]) => {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = label;
+      option.selected = state.gestures[direction] === value;
+      select.appendChild(option);
+    });
+  });
+
+  const threshold = document.getElementById("gesture-threshold");
+  const vertical = document.getElementById("gesture-vertical-enabled");
+  if (threshold) threshold.value = String(state.gestures.threshold);
+  if (vertical) vertical.checked = !!state.gestures.verticalEnabled;
+}
+
+function updateGestureSetting(key, value) {
+  state.gestures[key] = value;
+  saveGesturePreferences();
+}
+
+function executeGestureAction(action) {
+  if (!action || action === "disabled") return;
+  switch (action) {
+    case "next": stepSong(1); break;
+    case "prev": stepSong(-1); break;
+    case "cues": triggerCurrentCues(); break;
+    case "dark":
+      toggleSheetInvert(!state.sheetStyle.invert);
+      break;
+    case "list":
+      document.getElementById("use-view").classList.toggle("sidebar-hidden");
+      break;
+  }
+}
+
+function initSwipeGestures() {
+  const zone = document.getElementById("pdf-wrapper");
+  if (!zone) return;
+  let startX = 0;
+  let startY = 0;
+  let tracking = false;
+
+  zone.addEventListener("touchstart", event => {
+    if (event.touches.length !== 1) return;
+    const target = event.target;
+    if (target.closest && target.closest("button, select, input, [role='button'], [contenteditable='true']")) return;
+    if (document.getElementById("edit-view").classList.contains("active")) return;
+    startX = event.touches[0].clientX;
+    startY = event.touches[0].clientY;
+    tracking = true;
+  }, { passive: true });
+
+  zone.addEventListener("touchmove", event => {
+    if (!tracking || event.touches.length !== 1) return;
+    const dx = event.touches[0].clientX - startX;
+    const dy = event.touches[0].clientY - startY;
+    const horizontal = Math.abs(dx) > Math.abs(dy);
+    if (horizontal && Math.abs(dx) >= Math.min(30, state.gestures.threshold * 0.5)) {
+      event.preventDefault();
+    } else if (state.gestures.verticalEnabled && Math.abs(dy) >= Math.min(30, state.gestures.threshold * 0.5)) {
+      event.preventDefault();
+    }
+  }, { passive: false });
+
+  zone.addEventListener("touchend", event => {
+    if (!tracking) return;
+    tracking = false;
+    if (event.changedTouches.length !== 1) return;
+    const dx = event.changedTouches[0].clientX - startX;
+    const dy = event.changedTouches[0].clientY - startY;
+    const threshold = Number(state.gestures.threshold) || 60;
+    let direction = null;
+
+    if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) >= threshold) {
+      direction = dx < 0 ? "left" : "right";
+    } else if (state.gestures.verticalEnabled && Math.abs(dy) >= threshold) {
+      direction = dy < 0 ? "up" : "down";
+    }
+    if (direction) executeGestureAction(state.gestures[direction]);
+  }, { passive: true });
+}
+
 function renderCustomFunctions() {
   const headerZone = document.getElementById("header-custom-functions");
   const stageZone = document.getElementById("stage-custom-functions");
@@ -807,6 +1011,7 @@ function applyTranslations() {
     }
   });
   document.getElementById("btn-lang").textContent = state.lang === "en" ? "🌐 EN → FR" : "🌐 FR → EN";
+  renderGestureSettings();
 }
 
 function renderLabelEditor() {
