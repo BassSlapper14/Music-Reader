@@ -1,7 +1,6 @@
-const CACHE_NAME = "setlist-cue-manager-v1";
+const CACHE_NAME = "setlist-cue-manager-v2";
 const APP_SHELL = [
-  "./",
-  "./SetlistManager-v3.html",
+  "./SetlistManager.html",
   "./manifest.json",
   "./icon.svg"
 ];
@@ -38,7 +37,7 @@ self.addEventListener("fetch", event => {
       .catch(() => caches.match(event.request).then(cached => {
         if (cached) return cached;
         if (event.request.mode === "navigate") {
-          return caches.match("./SetlistManager-v3.html");
+          return caches.match("./SetlistManager.html");
         }
         return Response.error();
       }))
