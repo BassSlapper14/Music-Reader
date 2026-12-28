@@ -1,0 +1,3 @@
+com.setlistcue.manager:style/AppTheme = 0x7f030000
+com.setlistcue.manager:string/app_name = 0x7f020000
+com.setlistcue.manager:drawable/ic_launcher = 0x7f010000

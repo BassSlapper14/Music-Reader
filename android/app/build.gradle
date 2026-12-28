@@ -1,0 +1,30 @@
+plugins {
+    id "com.android.application"
+}
+
+def webRoot = rootProject.projectDir.parentFile
+
+tasks.register("syncWebAssets", Copy) {
+    from(webRoot) {
+        include "SetlistManager.html"
+        include "pdfjs/**"
+    }
+    into layout.projectDirectory.dir("src/main/assets")
+}
+
+tasks.named("preBuild").configure {
+    dependsOn("syncWebAssets")
+}
+
+android {
+    namespace "com.setlistcue.manager"
+    compileSdk 35
+
+    defaultConfig {
+        applicationId "com.setlistcue.manager"
+        minSdk 23
+        targetSdk 34
+        versionCode 1
+        versionName "1.0"
+    }
+}
