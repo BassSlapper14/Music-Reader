@@ -283,7 +283,10 @@
 
         <div class="grid-2">
           <div>
-            <h4 data-i18n="available_songs">All Songs (Tap + to add)</h4>
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+              <h4 style="margin:0;" data-i18n="available_songs">All Songs</h4>
+              <button class="success" onclick="document.getElementById('pdf-upload').click()" data-i18n="add_pdfs">+ Add PDFs</button>
+            </div>
             <div id="edit-library-picker" style="max-height:420px; overflow-y:auto;"></div>
           </div>
           <div>
@@ -550,7 +553,8 @@ const DEFAULT_LABELS = {
     undo: "↩ Undo",
     paste: "📋 Paste Song",
     auto_number: "Auto-Number Songs",
-    available_songs: "All Songs (Tap + to add)",
+    available_songs: "All Songs",
+    add_pdfs: "+ Add PDFs",
     playlist_songs: "Songs in This Playlist",
     upload_pdfs: "Add PDF Sheet Music to Library",
     offline_note: "PDFs are saved locally inside this browser on your device for 100% offline use.",
@@ -605,7 +609,8 @@ const DEFAULT_LABELS = {
     undo: "↩ Annuler",
     paste: "📋 Coller",
     auto_number: "Numérotation auto",
-    available_songs: "Tous les morceaux (+ pour ajouter)",
+    available_songs: "Tous les morceaux",
+    add_pdfs: "+ Ajouter des PDF",
     playlist_songs: "Morceaux dans la liste",
     upload_pdfs: "Ajouter des partitions PDF",
     offline_note: "Les fichiers sont sauvegardés sur votre appareil pour une utilisation hors ligne.",
