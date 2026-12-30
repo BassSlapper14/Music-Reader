@@ -1,9 +1,10 @@
-const CACHE_NAME = "setlist-cue-manager-v1";
+const CACHE_NAME = "setlist-cue-manager-v2";
 const APP_SHELL = [
-  "./",
-  "./SetlistManager-v3.html",
+  "./SetlistManager.html",
   "./manifest.json",
-  "./icon.svg"
+  "./icon.svg",
+  "./pdfjs/pdf.mjs",
+  "./pdfjs/pdf.worker.mjs"
 ];
 
 self.addEventListener("install", event => {
@@ -26,21 +27,23 @@ self.addEventListener("activate", event => {
 self.addEventListener("fetch", event => {
   if (event.request.method !== "GET") return;
 
+  const networkResponse = fetch(event.request);
+  event.waitUntil(
+    networkResponse.then(response => {
+      if (!response || response.status !== 200) return;
+      return caches.open(CACHE_NAME)
+        .then(cache => cache.put(event.request, response.clone()))
+        .catch(error => console.error("Unable to cache requested resource:", error));
+    }).catch(() => {})
+  );
   event.respondWith(
-    fetch(event.request)
-      .then(response => {
-        if (response && response.status === 200) {
-          const copy = response.clone();
-          caches.open(CACHE_NAME).then(cache => cache.put(event.request, copy));
-        }
-        return response;
-      })
-      .catch(() => caches.match(event.request).then(cached => {
-        if (cached) return cached;
-        if (event.request.mode === "navigate") {
-          return caches.match("./SetlistManager-v3.html");
-        }
-        return Response.error();
-      }))
+    networkResponse.catch(async () => {
+      const cached = await caches.match(event.request);
+      if (cached) return cached;
+      if (event.request.mode === "navigate") {
+        return (await caches.match("./SetlistManager.html")) || Response.error();
+      }
+      return Response.error();
+    })
   );
 });
