@@ -1,15 +1,22 @@
-const CACHE_NAME = "setlist-cue-manager-v2";
+const CACHE_NAME = "setlist-cue-manager-v3";
 const APP_SHELL = [
   "./SetlistManager.html",
   "./manifest.json",
   "./icon.svg",
   "./pdfjs/pdf.mjs",
-  "./pdfjs/pdf.worker.mjs"
+  "./pdfjs/pdf.worker.mjs",
+  "./pdfjs/offline-assets.json"
 ];
 
 self.addEventListener("install", event => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then(cache => cache.addAll(APP_SHELL))
+    caches.open(CACHE_NAME).then(async cache => {
+      await cache.addAll(APP_SHELL);
+      const assetList = await cache.match("./pdfjs/offline-assets.json");
+      if (!assetList) throw new Error("The PDF.js offline asset list is unavailable.");
+      const supportAssets = await assetList.json();
+      await cache.addAll(supportAssets.map(path => `./pdfjs/${path}`));
+    })
   );
   self.skipWaiting();
 });
