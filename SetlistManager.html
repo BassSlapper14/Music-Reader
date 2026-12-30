@@ -1360,7 +1360,7 @@ function getPdfJs() {
       })
       .catch(error => {
         pdfJsModulePromise = null;
-        throw error;
+        throw new Error(`Unable to load the PDF viewer files. Keep the "pdfjs" folder beside SetlistManager.html. ${error.message}`);
       });
   }
   return pdfJsModulePromise;
