@@ -266,6 +266,10 @@
     <div id="panel-playlists" class="panel active">
       <div class="card">
         <div class="toolbar">
+          <label for="edit-group-select" data-i18n="group_label">Group</label>
+          <select id="edit-group-select" onchange="selectGroup(this.value)"></select>
+          <button onclick="createNewGroup()" data-i18n="new_group">+ Group</button>
+          <button onclick="renameCurrentGroup()" data-i18n="rename_group">Rename Group</button>
           <select id="edit-playlist-select" onchange="selectEditPlaylist(this.value)"></select>
           <button onclick="createNewPlaylist()" data-i18n="new_playlist">+ Blank Playlist</button>
           <button onclick="renameCurrentPlaylist()" data-i18n="rename_playlist">Rename</button>
@@ -301,6 +305,7 @@
     <div id="panel-library" class="panel">
       <div class="card">
         <h3 data-i18n="upload_pdfs">Add PDF Sheet Music to Library</h3>
+        <p><span data-i18n="current_group">Current group:</span> <strong id="library-group-name"></strong></p>
         <input type="file" id="pdf-upload" accept="application/pdf" multiple onchange="handlePdfUpload(event)">
         <p style="font-size:13px; color:var(--text-muted);" data-i18n="offline_note">
           PDFs are saved locally inside this browser on your device for 100% offline use.
@@ -553,6 +558,10 @@ const DEFAULT_LABELS = {
     undo: "↩ Undo",
     paste: "📋 Paste Song",
     auto_number: "Auto-Number Songs",
+    group_label: "Group",
+    current_group: "Current group:",
+    new_group: "+ Group",
+    rename_group: "Rename Group",
     available_songs: "All Songs",
     add_pdfs: "+ Add PDFs",
     playlist_songs: "Songs in This Playlist",
@@ -609,6 +618,10 @@ const DEFAULT_LABELS = {
     undo: "↩ Annuler",
     paste: "📋 Coller",
     auto_number: "Numérotation auto",
+    group_label: "Groupe",
+    current_group: "Groupe actuel :",
+    new_group: "+ Groupe",
+    rename_group: "Renommer le groupe",
     available_songs: "Tous les morceaux",
     add_pdfs: "+ Ajouter des PDF",
     playlist_songs: "Morceaux dans la liste",
@@ -653,8 +666,10 @@ let state = {
   sheetStyle: { presetId: 'normal', color: 'transparent', invert: false },
   gestures: { left: 'next', right: 'prev', up: 'disabled', down: 'disabled', threshold: 60, verticalEnabled: false },
   funcLocations: {},
+  groups: {},
   songs: {},
   playlists: {},
+  activeGroupId: null,
   lastPlaylistId: null,
   activeSongIndex: 0
 };
@@ -707,9 +722,32 @@ async function loadState() {
         if (!state.gestures) state.gestures = { left: 'next', right: 'prev', up: 'disabled', down: 'disabled', threshold: 60, verticalEnabled: false };
         if (!state.funcLocations) state.funcLocations = {};
       }
+      ensureGroupState();
       resolve();
     };
   });
+}
+
+function ensureGroupState() {
+  if (!state.groups || typeof state.groups !== "object") state.groups = {};
+  if (!state.songs || typeof state.songs !== "object") state.songs = {};
+  if (!state.playlists || typeof state.playlists !== "object") state.playlists = {};
+  if (Object.keys(state.groups).length === 0) {
+    state.groups.group_default = { id: "group_default", name: "General" };
+  }
+
+  const defaultGroupId = Object.keys(state.groups)[0];
+  Object.values(state.playlists).forEach(pl => {
+    if (!pl.groupId || !state.groups[pl.groupId]) pl.groupId = defaultGroupId;
+  });
+  Object.values(state.songs).forEach(song => {
+    if (!song.groupId || !state.groups[song.groupId]) song.groupId = defaultGroupId;
+  });
+
+  const currentPlaylist = state.playlists[state.lastPlaylistId];
+  if (!state.groups[state.activeGroupId]) {
+    state.activeGroupId = currentPlaylist ? currentPlaylist.groupId : defaultGroupId;
+  }
 }
 
 /* ==========================================================================
@@ -736,6 +774,7 @@ window.addEventListener("DOMContentLoaded", async () => {
     state.playlists[blankId] = {
       id: blankId,
       name: "Blank Playlist",
+      groupId: state.activeGroupId,
       autoNumber: true,
       items: []
     };
@@ -1104,9 +1143,11 @@ function resetLabels() {
    ========================================================================== */
 function loadPlaylistInUse(playlistId) {
   state.lastPlaylistId = playlistId;
+  const playlist = state.playlists[playlistId];
+  if (playlist) state.activeGroupId = playlist.groupId;
   saveState();
 
-  const pl = state.playlists[playlistId];
+  const pl = playlist;
   const listEl = document.getElementById("use-song-list");
   listEl.innerHTML = "";
 
@@ -1427,17 +1468,56 @@ function pasteSong() {
 
 function handlePdfUpload(event) {
   const files = Array.from(event.target.files);
+  const groupId = state.activeGroupId;
   files.forEach(file => {
     const reader = new FileReader();
     reader.onload = async (e) => {
       const id = "song_" + Date.now() + "_" + Math.floor(Math.random() * 1000);
-      state.songs[id] = { id, title: file.name.replace(/\.pdf$/i, ""), pdfBase64: e.target.result };
+      state.songs[id] = { id, groupId, title: file.name.replace(/\.pdf$/i, ""), pdfBase64: e.target.result };
       await saveState();
       refreshAllUI();
     };
     reader.readAsDataURL(file);
   });
   event.target.value = "";
+}
+
+function createNewGroup() {
+  const promptText = state.lang === "fr" ? "Nom du groupe :" : "Group name:";
+  const name = prompt(promptText);
+  if (!name || !name.trim()) return;
+  const normalizedName = name.trim().toLocaleLowerCase();
+  const existingGroup = Object.values(state.groups).find(group => group.name.trim().toLocaleLowerCase() === normalizedName);
+  if (existingGroup) {
+    selectGroup(existingGroup.id);
+    return;
+  }
+
+  const groupId = "group_" + Date.now();
+  const playlistId = "pl_" + Date.now() + "_group";
+  state.groups[groupId] = { id: groupId, name: name.trim() };
+  state.playlists[playlistId] = { id: playlistId, name: "Blank Playlist", groupId, autoNumber: true, items: [] };
+  state.activeGroupId = groupId;
+  state.lastPlaylistId = playlistId;
+  saveState();
+  refreshAllUI();
+  loadPlaylistInUse(playlistId);
+}
+
+function renameCurrentGroup() {
+  const group = state.groups[state.activeGroupId];
+  if (!group) return;
+  const promptText = state.lang === "fr" ? "Nouveau nom du groupe :" : "New group name:";
+  const name = prompt(promptText, group.name);
+  if (!name || !name.trim()) return;
+  const normalizedName = name.trim().toLocaleLowerCase();
+  const duplicate = Object.values(state.groups).find(other =>
+    other.id !== group.id && other.name.trim().toLocaleLowerCase() === normalizedName
+  );
+  if (duplicate) return alert(state.lang === "fr" ? "Ce groupe existe déjà." : "That group already exists.");
+  group.name = name.trim();
+  saveState();
+  refreshAllUI();
 }
 
 function deleteSongFromLibrary(songId) {
@@ -1455,8 +1535,9 @@ function createNewPlaylist() {
   if (!name) return;
   pushUndo();
   const id = "pl_" + Date.now();
-  state.playlists[id] = { id, name, autoNumber: true, items: [] };
+  state.playlists[id] = { id, name, groupId: state.activeGroupId, autoNumber: true, items: [] };
   state.lastPlaylistId = id;
+  loadPlaylistInUse(id);
   saveState();
   refreshAllUI();
 }
@@ -1472,18 +1553,39 @@ function renameCurrentPlaylist() {
 }
 
 function deleteCurrentPlaylist() {
-  if (Object.keys(state.playlists).length <= 1) return alert("Cannot delete the only playlist.");
+  const groupPlaylistIds = Object.values(state.playlists)
+    .filter(pl => pl.groupId === state.activeGroupId)
+    .map(pl => pl.id);
+  if (groupPlaylistIds.length <= 1) {
+    return alert(state.lang === "fr" ? "Impossible de supprimer la dernière liste du groupe." : "Cannot delete the only playlist in this group.");
+  }
   pushUndo();
   delete state.playlists[state.lastPlaylistId];
-  state.lastPlaylistId = Object.keys(state.playlists)[0];
+  state.lastPlaylistId = groupPlaylistIds.find(id => id !== state.lastPlaylistId);
+  loadPlaylistInUse(state.lastPlaylistId);
   saveState();
   refreshAllUI();
 }
 
 function selectEditPlaylist(id) {
   state.lastPlaylistId = id;
+  state.activeGroupId = state.playlists[id].groupId;
   saveState();
   refreshAllUI();
+  loadPlaylistInUse(id);
+}
+
+function selectGroup(groupId) {
+  if (!state.groups[groupId]) return;
+  state.activeGroupId = groupId;
+  const currentPlaylist = state.playlists[state.lastPlaylistId];
+  if (!currentPlaylist || currentPlaylist.groupId !== groupId) {
+    const groupPlaylist = Object.values(state.playlists).find(pl => pl.groupId === groupId);
+    if (groupPlaylist) state.lastPlaylistId = groupPlaylist.id;
+  }
+  saveState();
+  refreshAllUI();
+  loadPlaylistInUse(state.lastPlaylistId);
 }
 
 function toggleAutoNumbering() {
@@ -1565,19 +1667,41 @@ function refreshAllUI() {
   renderLabelEditor();
   renderSheetColorPresets();
 
-  ["use-playlist-select", "edit-playlist-select", "export-playlist-select"].forEach(selId => {
+  const groupSelect = document.getElementById("edit-group-select");
+  groupSelect.innerHTML = "";
+  Object.values(state.groups).forEach(group => {
+    const opt = document.createElement("option");
+    opt.value = group.id;
+    opt.textContent = group.name;
+    opt.selected = group.id === state.activeGroupId;
+    groupSelect.appendChild(opt);
+  });
+
+  const currentPl = state.playlists[state.lastPlaylistId];
+  document.getElementById("library-group-name").textContent = state.groups[state.activeGroupId].name;
+  const groupPlaylists = Object.values(state.playlists).filter(pl => pl.groupId === state.activeGroupId);
+  const editPlaylistSelect = document.getElementById("edit-playlist-select");
+  editPlaylistSelect.innerHTML = "";
+  groupPlaylists.forEach(pl => {
+    const opt = document.createElement("option");
+    opt.value = pl.id;
+    opt.textContent = pl.name;
+    opt.selected = pl.id === state.lastPlaylistId;
+    editPlaylistSelect.appendChild(opt);
+  });
+
+  ["use-playlist-select", "export-playlist-select"].forEach(selId => {
     const sel = document.getElementById(selId);
     sel.innerHTML = "";
     Object.values(state.playlists).forEach(pl => {
       const opt = document.createElement("option");
       opt.value = pl.id;
-      opt.textContent = pl.name;
-      if (pl.id === state.lastPlaylistId) opt.selected = true;
+      opt.textContent = `${state.groups[pl.groupId].name} — ${pl.name}`;
+      opt.selected = pl.id === state.lastPlaylistId;
       sel.appendChild(opt);
     });
   });
 
-  const currentPl = state.playlists[state.lastPlaylistId];
   document.getElementById("chk-auto-num").checked = currentPl.autoNumber;
 
   const pickerEl = document.getElementById("edit-library-picker");
@@ -1585,7 +1709,7 @@ function refreshAllUI() {
   pickerEl.innerHTML = "";
   masterEl.innerHTML = "";
 
-  Object.values(state.songs).forEach(song => {
+  Object.values(state.songs).filter(song => song.groupId === state.activeGroupId).forEach(song => {
     const row = document.createElement("div");
     row.className = "edit-row-top";
     row.style.cssText = "background:var(--surface-light); padding:8px; border-radius:6px; margin-bottom:6px;";
@@ -1663,7 +1787,13 @@ function exportPlaylistPackage() {
     if (state.songs[item.songId]) bundledSongs[item.songId] = state.songs[item.songId];
   });
 
-  const pkg = { version: 3, exportedAt: new Date().toISOString(), playlist: pl, songs: bundledSongs };
+  const pkg = {
+    version: 4,
+    exportedAt: new Date().toISOString(),
+    groupName: state.groups[pl.groupId].name,
+    playlist: pl,
+    songs: bundledSongs
+  };
   const blob = new Blob([JSON.stringify(pkg)], { type: "application/json" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -1682,11 +1812,35 @@ function importPlaylistPackage(event) {
       const pkg = JSON.parse(e.target.result);
       if (!pkg.playlist || !pkg.songs) throw new Error("Invalid file");
       pushUndo();
-      Object.assign(state.songs, pkg.songs);
+      const importedGroupName = typeof pkg.groupName === "string" && pkg.groupName.trim()
+        ? pkg.groupName.trim()
+        : "Imported";
+      let group = Object.values(state.groups).find(existing =>
+        existing.name.trim().toLocaleLowerCase() === importedGroupName.toLocaleLowerCase()
+      );
+      if (!group) {
+        const groupId = "group_" + Date.now();
+        group = { id: groupId, name: importedGroupName };
+        state.groups[groupId] = group;
+      }
+
+      const songIdMap = {};
+      Object.entries(pkg.songs).forEach(([songId, song]) => {
+        const newSongId = state.songs[songId] ? `${songId}_${Date.now()}_${Math.floor(Math.random() * 1000)}` : songId;
+        songIdMap[songId] = newSongId;
+        state.songs[newSongId] = { ...song, id: newSongId, groupId: group.id };
+      });
+
       const newPlId = "pl_" + Date.now();
-      pkg.playlist.id = newPlId;
-      pkg.playlist.name += " (Imported)";
-      state.playlists[newPlId] = pkg.playlist;
+      const importedPlaylist = JSON.parse(JSON.stringify(pkg.playlist));
+      importedPlaylist.id = newPlId;
+      importedPlaylist.groupId = group.id;
+      importedPlaylist.name += " (Imported)";
+      importedPlaylist.items.forEach(item => {
+        if (songIdMap[item.songId]) item.songId = songIdMap[item.songId];
+      });
+      state.playlists[newPlId] = importedPlaylist;
+      state.activeGroupId = group.id;
       state.lastPlaylistId = newPlId;
       await saveState();
       refreshAllUI();
