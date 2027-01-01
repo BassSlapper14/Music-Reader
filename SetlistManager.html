@@ -120,18 +120,16 @@
   .pdf-stage.controls-bottom { flex-direction: column-reverse; }
 
   .stage-bar {
-    display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto;
-    grid-template-areas: "prev pages functions next";
-    align-items: center; padding: 8px 14px; background: var(--surface); border-bottom: 1px solid var(--border); gap: 8px;
-    z-index: 2;
+    display: flex; align-items: center; padding: 8px 14px; background: var(--surface);
+    border-bottom: 1px solid var(--border); gap: 8px; min-width: 0; z-index: 2;
   }
-  .stage-song-prev { grid-area: prev; }
+  .stage-song-prev { flex: 0 0 auto; }
   .stage-pdf-toolbar {
-    grid-area: pages; min-width: 0; flex-wrap: nowrap;
+    min-width: 0; flex-wrap: nowrap;
     background: transparent; border: 0; padding: 0;
   }
-  #stage-custom-functions { grid-area: functions; flex-wrap: nowrap; }
-  .stage-song-next { grid-area: next; }
+  #stage-custom-functions { flex: 0 0 auto; flex-wrap: nowrap; }
+  .stage-song-next { flex: 0 0 auto; margin-left: auto; }
   .pdf-stage.controls-bottom .stage-bar { border-bottom: none; border-top: 1px solid var(--border); }
 
   /* PDF Wrapper + Color Filter / Tint Overlay */
@@ -145,7 +143,16 @@
     background: var(--surface); border-bottom: 1px solid var(--border); flex-shrink: 0;
   }
   .pdf-toolbar button { padding: 7px 10px; min-width: 40px; flex-shrink: 0; white-space: nowrap; }
-  #pdf-page-status { min-width: 92px; text-align: center; font-size: 13px; }
+  #pdf-page-status { min-width: 44px; text-align: center; font-size: 12px; white-space: nowrap; }
+  .stage-bar .stage-pdf-toolbar {
+    flex: 1 1 0; min-width: 42px; overflow-x: auto; overflow-y: hidden; justify-content: center;
+    background: transparent; border: 0; padding: 0; gap: 3px;
+  }
+  .stage-bar .stage-pdf-toolbar button {
+    min-width: 34px; min-height: 44px; padding: 6px 8px; font-size: 12px;
+    justify-content: center; text-align: center;
+  }
+  .stage-pdf-toolbar .pdf-zoom-button { min-width: 34px; }
   .stage-bar button { min-height: 56px; padding: 12px 16px; font-size: 16px; }
   #pdf-viewer {
     flex: 1; min-height: 0; width: 100%; overflow: auto; position: relative;
@@ -238,10 +245,10 @@
   }
   .swatch-btn.selected { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
 
-  @media (max-width: 768px) {
+  @media (max-width: 830px) {
     header {
-      padding: 6px 8px; gap: 5px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-      grid-template-areas: "modes right" "view-toggle view-toggle" "pdf-info pdf-info";
+      padding: 6px 8px; gap: 5px; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+      grid-template-areas: "modes view-toggle right" "pdf-info pdf-info pdf-info";
     }
     header button { min-height: 42px; padding: 8px 10px; }
     .header-right-controls { justify-self: end; }
@@ -257,20 +264,48 @@
     #use-view.layout-bottom .sidebar { height: 32%; max-height: 260px; }
     #use-view.playlist-only .sidebar { height: 100%; max-height: none; border: none; }
     .stage-bar {
-      padding: 6px 8px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-      grid-template-areas: "prev next" "functions functions" "pages pages";
+      padding: 6px 8px; gap: 6px; overflow-x: auto; -webkit-overflow-scrolling: touch;
     }
-    .stage-bar #stage-custom-functions { min-width: 0; justify-content: center; flex-wrap: wrap; }
-    .stage-bar button { min-height: 56px; padding: 11px 13px; font-size: 15px; }
-    .stage-pdf-toolbar { width: 100%; overflow-x: auto; justify-content: flex-start; }
-    .stage-bar .stage-pdf-toolbar button { min-height: 56px; padding: 11px 13px; font-size: 15px; }
-    .stage-pdf-toolbar #pdf-page-status { flex: 0 0 72px; }
+    .stage-bar #stage-custom-functions { min-width: 0; justify-content: center; flex-wrap: nowrap; }
+    .stage-bar button { min-height: 56px; padding: 8px; font-size: 13px; }
+    .stage-bar .stage-pdf-toolbar { width: auto; min-width: 42px; overflow-x: auto; justify-content: flex-start; gap: 3px; }
+    .stage-bar .stage-pdf-toolbar button { min-width: 34px; min-height: 44px; padding: 4px 5px; font-size: 11px; }
+    .stage-bar .stage-pdf-toolbar #pdf-page-status {
+      min-width: 44px; flex: 0 0 44px; font-size: 10px; letter-spacing: -0.1px;
+    }
+    .sheet-tint-button-label, #btn-flash-tempo .metronome-button-label { display: none; }
     .sub-nav { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; }
     .sub-nav button { flex: 0 0 auto; min-height: 44px; }
     #edit-view { padding: 8px; }
     .grid-2, .lang-grid { grid-template-columns: 1fr; }
     input[type="text"], input[type="number"], select { min-height: 44px; font-size: 16px; }
     .song-item { min-height: 48px; }
+  }
+
+  @media (max-width: 480px) {
+    header { padding: 6px; gap: 4px; }
+    .header-mode-stack .mode-tabs, #use-view-toggle { gap: 4px; flex-wrap: nowrap; }
+    .header-mode-stack .mode-tabs button, #use-view-toggle button {
+      padding: 6px; font-size: 13px;
+    }
+    .header-right-controls { min-width: 0; gap: 2px; }
+    .header-language-controls { min-width: 0; }
+    .header-language-controls button { padding: 5px 3px; font-size: 11px; white-space: nowrap; }
+    .stage-bar { padding: 4px 6px; gap: 2px; }
+    .stage-bar > .stage-song-nav { padding: 2px; font-size: 9px; }
+    .stage-bar #stage-custom-functions { gap: 2px; }
+    .stage-bar #stage-custom-functions button { padding: 2px; }
+    .stage-bar .stage-pdf-toolbar { gap: 1px; }
+    .stage-bar .stage-pdf-toolbar button { min-width: 22px; padding: 2px; font-size: 9px; }
+    .stage-bar .stage-pdf-toolbar #pdf-page-status { min-width: 30px; flex-basis: 30px; font-size: 10px; }
+  }
+
+  @media (max-width: 360px) {
+    .stage-bar { padding: 4px; gap: 1px; }
+    .stage-bar #stage-custom-functions { gap: 1px; }
+    .stage-bar .stage-pdf-toolbar { gap: 0; }
+    .stage-bar .stage-pdf-toolbar button { min-width: 21px; padding: 1px; }
+    .stage-bar .stage-pdf-toolbar #pdf-page-status { min-width: 28px; flex-basis: 28px; }
   }
 
   @media (orientation: portrait) and (max-width: 768px) {
@@ -331,9 +366,9 @@
           <button id="pdf-prev-page" onclick="changePdfPage(-1)" data-i18n="pdf_prev_page" aria-label="Previous PDF page" title="Previous PDF page">◀</button>
           <span id="pdf-page-status" aria-live="polite">—</span>
           <button id="pdf-next-page" onclick="changePdfPage(1)" data-i18n="pdf_next_page" aria-label="Next PDF page" title="Next PDF page">▶</button>
-          <button onclick="changePdfZoom(-0.2)" data-i18n="pdf_zoom_out" aria-label="Zoom out">−</button>
+          <button class="pdf-zoom-button" onclick="changePdfZoom(-0.2)" data-i18n="pdf_zoom_out" aria-label="Zoom out">−</button>
           <button onclick="resetPdfZoom()" data-i18n="pdf_zoom_fit" aria-label="Fit to width">Fit</button>
-          <button onclick="changePdfZoom(0.2)" data-i18n="pdf_zoom_in" aria-label="Zoom in">+</button>
+          <button class="pdf-zoom-button" onclick="changePdfZoom(0.2)" data-i18n="pdf_zoom_in" aria-label="Zoom in">+</button>
         </div>
         <div id="stage-custom-functions" class="custom-plugin-bar"></div>
         <button class="midi-ui-hidden" onclick="triggerCurrentCues()" data-i18n="send_cues">⚡ Send Cues</button>
@@ -1250,6 +1285,19 @@ function renderCustomFunctions() {
     if (loc === "header" || loc === "stage") {
       const btn = document.createElement("button");
       btn.textContent = label;
+      if (fn.id === "cycle_sheet_color") {
+        const tintLabel = label.replace(/^🎨\s*/, "");
+        const icon = document.createElement("span");
+        const text = document.createElement("span");
+        btn.classList.add("sheet-tint-button");
+        btn.setAttribute("aria-label", tintLabel);
+        btn.title = tintLabel;
+        icon.setAttribute("aria-hidden", "true");
+        icon.textContent = "🎨";
+        text.className = "sheet-tint-button-label";
+        text.textContent = tintLabel;
+        btn.replaceChildren(icon, text);
+      }
       if (fn.id === "visual_metronome") {
         btn.id = "btn-flash-tempo";
         btn.innerHTML = `<svg class="metronome-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -1706,11 +1754,16 @@ function updatePdfControls() {
   const hasDocument = !!currentPdfDocument;
   document.getElementById("pdf-prev-page").disabled = !hasDocument || currentPdfPage <= 1;
   document.getElementById("pdf-next-page").disabled = !hasDocument || currentPdfPage >= currentPdfDocument.numPages;
-  status.textContent = hasDocument
-    ? (state.lang === "fr"
-      ? `Page ${currentPdfPage} sur ${currentPdfDocument.numPages}`
-      : `Page ${currentPdfPage} of ${currentPdfDocument.numPages}`)
-    : "—";
+  if (!hasDocument) {
+    status.textContent = "—";
+    status.removeAttribute("aria-label");
+    return;
+  }
+
+  status.textContent = `${currentPdfPage}/${currentPdfDocument.numPages}`;
+  status.setAttribute("aria-label", state.lang === "fr"
+    ? `Page ${currentPdfPage} sur ${currentPdfDocument.numPages}`
+    : `Page ${currentPdfPage} of ${currentPdfDocument.numPages}`);
 }
 
 async function loadPdfDocument(song) {
