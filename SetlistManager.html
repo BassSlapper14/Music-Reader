@@ -54,6 +54,9 @@
     background: var(--accent); border-color: var(--accent); color: #000;
     box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.35);
   }
+  #btn-flash-tempo {
+    touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  }
   button:disabled { opacity: 0.35; pointer-events: none; }
   .midi-ui-hidden { display: none !important; }
 
@@ -159,7 +162,10 @@
 
   /* EDIT VIEW */
   #edit-view { flex-direction: column; overflow-y: auto; padding: 14px; gap: 14px; }
-  .sub-nav { display: flex; gap: 8px; border-bottom: 1px solid var(--border); padding-bottom: 10px; flex-wrap: wrap; }
+  .sub-nav {
+    position: sticky; top: 0; z-index: 5; background: var(--bg);
+    display: flex; gap: 8px; border-bottom: 1px solid var(--border); padding-bottom: 10px; flex-wrap: wrap;
+  }
   .panel { display: none; flex-direction: column; gap: 14px; max-width: 1150px; width: 100%; margin: 0 auto; }
   .panel.active { display: flex; }
 
@@ -1163,37 +1169,29 @@ function renderCustomFunctions() {
         btn.id = "btn-flash-tempo";
         updateFlashTempoButton(btn, flashTempoIntervalId !== null);
         let pressSource = null;
-        let holdTimerId = null;
-        let holdTriggered = false;
+        let pressStartedAt = 0;
+        let toggleWasOnAtPress = false;
         let lastHandledAt = -Infinity;
+        const holdThresholdMs = 400;
 
         const beginPress = source => {
           if (pressSource !== null) return;
           pressSource = source;
-          holdTriggered = false;
-          holdTimerId = setTimeout(() => {
-            if (pressSource !== source) return;
-            holdTriggered = true;
-            startTemporaryFlashTempo(getCurrentItem());
-          }, 400);
+          pressStartedAt = performance.now();
+          toggleWasOnAtPress = flashTempoToggleOn;
+          startTemporaryFlashTempo(getCurrentItem());
         };
         const endPress = source => {
           if (pressSource !== source) return;
-          clearTimeout(holdTimerId);
-          holdTimerId = null;
+          const heldForMs = performance.now() - pressStartedAt;
           pressSource = null;
           lastHandledAt = performance.now();
-          if (holdTriggered) stopTemporaryFlashTempo();
-          else fn.action(null, getCurrentItem());
-          holdTriggered = false;
+          finishFlashTempoPress(toggleWasOnAtPress, heldForMs, holdThresholdMs);
         };
         const cancelPress = source => {
           if (pressSource !== source) return;
-          clearTimeout(holdTimerId);
-          holdTimerId = null;
           pressSource = null;
-          if (holdTriggered) stopTemporaryFlashTempo();
-          holdTriggered = false;
+          cancelFlashTempoPress(toggleWasOnAtPress);
         };
 
         btn.onclick = event => {
@@ -1201,7 +1199,7 @@ function renderCustomFunctions() {
           fn.action(null, getCurrentItem());
         };
         btn.addEventListener("pointerdown", event => {
-          if (!event.isPrimary || event.button !== 0) return;
+          if (event.isPrimary === false || (event.pointerType !== "touch" && event.button !== 0)) return;
           beginPress("pointer");
           if (btn.setPointerCapture) btn.setPointerCapture(event.pointerId);
         });
@@ -1227,6 +1225,14 @@ function renderCustomFunctions() {
         btn.addEventListener("blur", () => {
           if (pressSource !== null) cancelPress(pressSource);
         });
+        if (!window.PointerEvent) {
+          btn.addEventListener("touchstart", event => {
+            if (event.touches.length === 1) beginPress("touch");
+          }, { passive: true });
+          btn.addEventListener("touchend", () => endPress("touch"), { passive: true });
+          btn.addEventListener("touchcancel", () => cancelPress("touch"), { passive: true });
+        }
+        btn.addEventListener("contextmenu", event => event.preventDefault());
       } else {
         btn.onclick = () => {
           const item = getCurrentItem();
@@ -1265,10 +1271,19 @@ function startTemporaryFlashTempo(item) {
   flashTempoHoldActive = startFlashTempo(item);
 }
 
-function stopTemporaryFlashTempo() {
+function finishFlashTempoPress(wasToggleOn, heldForMs, holdThresholdMs) {
+  const leaveToggledOn = !wasToggleOn && heldForMs < holdThresholdMs && flashTempoHoldActive;
   flashTempoHoldActive = false;
-  if (!flashTempoToggleOn) stopFlashTempo();
+  flashTempoToggleOn = leaveToggledOn;
+  if (!leaveToggledOn) stopFlashTempo();
   else setFlashTempoButtonActive(flashTempoIntervalId !== null);
+}
+
+function cancelFlashTempoPress(wasToggleOn) {
+  flashTempoHoldActive = false;
+  flashTempoToggleOn = wasToggleOn && flashTempoIntervalId !== null;
+  if (!flashTempoToggleOn) stopFlashTempo();
+  else setFlashTempoButtonActive(true);
 }
 
 function startFlashTempo(item) {
