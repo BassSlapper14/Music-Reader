@@ -20,6 +20,7 @@
     --accent: #10b981;
     --warning: #f59e0b;
     --danger: #ef4444;
+    --flash-line-color: #10b981;
     --text: #f3f4f6;
     --text-muted: #9ca3af;
     --border: #374151;
@@ -30,11 +31,14 @@
   body { margin: 0; padding: 0; background: var(--bg); color: var(--text); height: 100vh; height: 100dvh; display: flex; flex-direction: column; overflow: hidden; overscroll-behavior-y: contain; }
 
   header {
-    display: flex; justify-content: space-between; align-items: center;
+    display: flex; justify-content: space-between; align-items: flex-start;
     background: var(--surface); padding: 10px 14px; border-bottom: 1px solid var(--border);
     flex-shrink: 0; gap: 8px; flex-wrap: wrap;
   }
   .mode-tabs, .custom-plugin-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .header-mode-stack { display: flex; flex-direction: column; gap: 4px; }
+  .pdf-playlist-switcher { display: none; flex-direction: column; gap: 4px; min-width: 220px; }
+  .pdf-playlist-switcher.visible { display: flex; }
   #use-view-toggle { display: none; }
   #use-view-toggle.visible { display: flex; }
   button {
@@ -46,6 +50,10 @@
   button.active { background: var(--primary); border-color: var(--primary); color: #fff; }
   button.success { background: var(--accent); border-color: var(--accent); color: #000; }
   button.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
+  #btn-flash-tempo.flash-tempo-on {
+    background: var(--accent); border-color: var(--accent); color: #000;
+    box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.35);
+  }
   button:disabled { opacity: 0.35; pointer-events: none; }
   .midi-ui-hidden { display: none !important; }
 
@@ -80,6 +88,10 @@
   .song-num { font-weight: bold; color: var(--primary); min-width: 28px; }
   .song-title { flex: 1; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .cue-badge { font-size: 11px; background: #374151; padding: 2px 6px; border-radius: 4px; color: #fbbf24; }
+  .use-song-tempo { display: flex; flex-direction: row; align-items: center; gap: 6px; flex-shrink: 0; }
+  .use-song-tempo button { padding: 5px 8px; font-size: 12px; }
+  .use-song-tempo .tempo-field { flex-direction: row; align-items: center; gap: 4px; font-size: 10px; white-space: nowrap; }
+  .use-song-tempo .tempo-field input { width: 68px; text-align: center; }
 
   .pdf-stage { flex: 1; display: flex; flex-direction: column; background: #000; position: relative; }
   .pdf-stage.controls-bottom { flex-direction: column-reverse; }
@@ -128,6 +140,17 @@
     color: var(--text); background: rgba(18, 18, 18, 0.88); text-align: center; z-index: 2;
   }
   #pdf-status.error { color: #fecaca; }
+
+  #flash-tempo-line {
+    position: relative; z-index: 3; flex: 0 0 4px; width: 100%; height: 4px;
+    background: var(--flash-line-color); box-shadow: 0 0 14px var(--flash-line-color);
+    opacity: 0; transform: scaleX(0); transform-origin: left center;
+    pointer-events: none; transition: transform 90ms ease-out, opacity 90ms ease-out;
+  }
+  #flash-tempo-line.active { opacity: 1; transform: scaleX(1); }
+  @media (prefers-reduced-motion: reduce) {
+    #flash-tempo-line { transition: none; }
+  }
 
   .empty-stage {
     flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -207,9 +230,15 @@
 <body>
 
 <header>
-  <div class="mode-tabs">
-    <button id="btn-mode-use" class="active" onclick="switchTopMode('use')" data-i18n="top_use">Use</button>
-    <button id="btn-mode-edit" onclick="switchTopMode('edit')" data-i18n="top_edit">Edit</button>
+  <div class="header-mode-stack">
+    <div class="mode-tabs">
+      <button id="btn-mode-use" class="active" onclick="switchTopMode('use')" data-i18n="top_use">Use</button>
+      <button id="btn-mode-edit" onclick="switchTopMode('edit')" data-i18n="top_edit">Edit</button>
+    </div>
+    <div id="use-pdf-playlist-switcher" class="pdf-playlist-switcher visible">
+      <div style="font-size:12px; color:var(--text-muted);" data-i18n="current_playlist">Current Playlist</div>
+      <select id="use-playlist-select-pdf" onchange="loadPlaylistInUse(this.value)"></select>
+    </div>
   </div>
   <div id="use-view-toggle" class="mode-tabs visible" role="group" aria-label="Use panel view">
     <button id="btn-use-playlist-view" onclick="switchUsePanelView('playlist')" aria-pressed="false" data-i18n="use_playlist_view">Playlist</button>
@@ -264,6 +293,7 @@
           <button onclick="resetPdfZoom()" data-i18n="pdf_zoom_fit" aria-label="Fit to width">Fit</button>
           <button onclick="changePdfZoom(0.2)" data-i18n="pdf_zoom_in" aria-label="Zoom in">+</button>
         </div>
+        <div id="flash-tempo-line" aria-hidden="true"></div>
         <div id="pdf-viewer">
           <canvas id="pdf-canvas"></canvas>
           <div id="pdf-tint-overlay"></div>
@@ -301,11 +331,6 @@
           <button id="btn-undo" onclick="undo()" disabled data-i18n="undo">↩ Undo</button>
           <button id="btn-redo" onclick="redo()" disabled data-i18n="redo">↪ Redo</button>
           <button id="btn-paste" onclick="pasteSong()" disabled data-i18n="paste">📋 Paste Song</button>
-          <label for="flash-tempo-mode" data-i18n="flash_mode_label">Flash Tempo behavior</label>
-          <select id="flash-tempo-mode" onchange="setFlashTempoMode(this.value)">
-            <option value="toggle" data-i18n="flash_mode_toggle">Tap to start/stop</option>
-            <option value="hold" data-i18n="flash_mode_hold">Hold to flash</option>
-          </select>
           <label style="display:inline-flex; align-items:center; gap:6px; margin-left:auto; cursor:pointer;">
             <input type="checkbox" id="chk-auto-num" checked onchange="toggleAutoNumbering()">
             <span data-i18n="auto_number">Auto-Number Songs</span>
@@ -388,22 +413,32 @@
     <div id="panel-layout" class="panel">
       <!-- SHEET COLOR & TINT CARD -->
       <div class="card">
-        <h3 data-i18n="sheet_color_title">Sheet Music Paper Color & Night Mode</h3>
+        <h3 data-i18n="sheet_color_title">Sheet Music Paper Colour & Night Mode</h3>
         <p style="font-size:13px; color:var(--text-muted); margin-top:0;" data-i18n="sheet_color_desc">
-          Reduce stage glare with warm paper tints, night mode inversion, or pick any custom color from the color wheel.
+          Reduce stage glare with warm paper tints, night mode inversion, or pick any custom colour from the colour wheel.
         </p>
 
         <div id="sheet-color-presets" class="toolbar"></div>
 
         <div class="toolbar" style="border-top:1px solid var(--border); padding-top:10px; margin-bottom:0;">
           <label style="display:inline-flex; align-items:center; gap:8px; font-weight:600;">
-            <span data-i18n="custom_color_wheel">Custom Color Wheel:</span>
+            <span data-i18n="custom_color_wheel">Custom Colour Wheel:</span>
             <input type="color" id="sheet-color-wheel" value="#fff8e7" onchange="setSheetColor('custom', this.value)">
           </label>
 
           <label style="display:inline-flex; align-items:center; gap:8px; margin-left:16px; cursor:pointer;">
             <input type="checkbox" id="chk-sheet-invert" onchange="toggleSheetInvert(this.checked)">
             <span data-i18n="invert_dark_mode">Dark Mode (Invert Black & White)</span>
+          </label>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 data-i18n="flash_line_color_title">Tempo Flash Line Colour</h3>
+        <div class="toolbar">
+          <label style="display:inline-flex; align-items:center; gap:8px; font-weight:600;">
+            <span data-i18n="flash_line_color">Flash line colour:</span>
+            <input type="color" id="flash-tempo-color" value="#10b981" onchange="setFlashTempoColor(this.value)">
           </label>
         </div>
       </div>
@@ -521,19 +556,6 @@ const CUSTOM_FUNCTIONS = [
     action: function(song, item) {
       toggleFlashTempo(item);
     }
-  },
-  {
-    id: "fullscreen_toggle",
-    label_en: "⛶ Fullscreen",
-    label_fr: "⛶ Plein écran",
-    defaultLocation: "header",
-    action: function() {
-      if (!document.fullscreenElement) {
-        document.documentElement.requestFullscreen().catch(() => {});
-      } else {
-        document.exitFullscreen().catch(() => {});
-      }
-    }
   }
 ];
 
@@ -596,9 +618,6 @@ const DEFAULT_LABELS = {
     flash_bpm: "Flash BPM",
     flash_bpm_range: "Enter a whole-number tempo from 20 to 300 BPM.",
     tap_tempo: "Tap Tempo",
-    flash_mode_label: "Flash Tempo behavior",
-    flash_mode_toggle: "Tap to start/stop",
-    flash_mode_hold: "Hold to flash",
     add_to_playlist: "Add songs to playlist",
     add_song_to_playlist: "+ Add to Playlist",
     empty_group_library: "No songs in this group's library yet. Add PDFs above to make them available for this playlist.",
@@ -619,9 +638,11 @@ const DEFAULT_LABELS = {
     import_desc: "Select a .json playlist file received from another phone or tablet.",
     customize_labels: "Edit Button & Menu Names",
     reset_defaults: "Reset Defaults",
-    sheet_color_title: "Sheet Music Paper Color & Night Mode",
-    sheet_color_desc: "Reduce stage glare with warm paper tints, night mode inversion, or pick any custom color from the color wheel.",
-    custom_color_wheel: "Custom Color Wheel:",
+    sheet_color_title: "Sheet Music Paper Colour & Night Mode",
+    sheet_color_desc: "Reduce stage glare with warm paper tints, night mode inversion, or pick any custom colour from the colour wheel.",
+    custom_color_wheel: "Custom Colour Wheel:",
+    flash_line_color_title: "Tempo Flash Line Colour",
+    flash_line_color: "Flash line colour:",
     invert_dark_mode: "Dark Mode (Invert Black & White)",
     layout_settings: "Screen Layout & Button Positions",
     opt_sidebar_pos: "Song List Position (Use Mode)",
@@ -668,9 +689,6 @@ const DEFAULT_LABELS = {
     flash_bpm: "Tempo flash (BPM)",
     flash_bpm_range: "Entrez un tempo entier entre 20 et 300 BPM.",
     tap_tempo: "Taper le tempo",
-    flash_mode_label: "Mode Tempo Visuel",
-    flash_mode_toggle: "Appuyer pour démarrer/arrêter",
-    flash_mode_hold: "Maintenir pour flasher",
     add_to_playlist: "Ajouter des morceaux à la liste",
     add_song_to_playlist: "+ Ajouter à la liste",
     empty_group_library: "Aucun morceau dans la bibliothèque de ce groupe. Ajoutez des PDF ci-dessus pour les ajouter à cette liste.",
@@ -694,6 +712,8 @@ const DEFAULT_LABELS = {
     sheet_color_title: "Couleur des partitions & Mode Nuit",
     sheet_color_desc: "Réduisez l'éblouissement sur scène avec des teintes douces, le mode nuit ou la roue des couleurs.",
     custom_color_wheel: "Roue des couleurs personnalisée :",
+    flash_line_color_title: "Couleur de la ligne du tempo flash",
+    flash_line_color: "Couleur de la ligne :",
     invert_dark_mode: "Mode Nuit (Inverser noir et blanc)",
     layout_settings: "Disposition de l'écran et des boutons",
     opt_sidebar_pos: "Position de la liste des morceaux",
@@ -726,13 +746,15 @@ let state = {
   songs: {},
   playlists: {},
   activeGroupId: null,
-  flashTempoMode: "toggle",
+  flashTempoColor: "#10b981",
   lastPlaylistId: null,
   activeSongIndex: 0
 };
 
 let undoStack = [];
 let redoStack = [];
+let flashTempoToggleOn = false;
+let flashTempoHoldActive = false;
 let clipboardItem = null;
 let midiAccess = null;
 let pdfJsModulePromise = null;
@@ -769,6 +791,13 @@ async function saveState() {
   });
 }
 
+function britishSpelling(text) {
+  return text
+    .replace(/\bcolor\b/gi, match => match[0] === match[0].toUpperCase() ? "Colour" : "colour")
+    .replace(/\bbehavior\b/gi, match => match[0] === match[0].toUpperCase() ? "Behaviour" : "behaviour")
+    .replace(/\bcustomize\b/gi, match => match[0] === match[0].toUpperCase() ? "Customise" : "customise");
+}
+
 async function loadState() {
   return new Promise((resolve) => {
     const tx = db.transaction("appState", "readonly");
@@ -776,12 +805,19 @@ async function loadState() {
     req.onsuccess = () => {
       if (req.result) {
         state = { ...state, ...req.result };
+        delete state.flashTempoMode;
         if (!state.labels) state.labels = JSON.parse(JSON.stringify(DEFAULT_LABELS));
+        if (state.labels.en) {
+          Object.keys(state.labels.en).forEach(key => {
+            if (typeof state.labels.en[key] === "string") {
+              state.labels.en[key] = britishSpelling(state.labels.en[key]);
+            }
+          });
+        }
         if (!state.layout) state.layout = { sidebarPos: 'left', controlsPos: 'top' };
         if (!state.sheetStyle) state.sheetStyle = { presetId: 'normal', color: 'transparent', invert: false };
         if (!state.gestures) state.gestures = { left: 'next', right: 'prev', up: 'disabled', down: 'disabled', threshold: 60, verticalEnabled: false };
         if (!state.funcLocations) state.funcLocations = {};
-        if (state.flashTempoMode !== "toggle" && state.flashTempoMode !== "hold") state.flashTempoMode = "toggle";
       }
       ensureGroupState();
       resolve();
@@ -847,6 +883,7 @@ window.addEventListener("DOMContentLoaded", async () => {
 
   applyLayoutSettings();
   applySheetStyle();
+  applyFlashTempoColor();
   applyTranslations();
   renderGestureSettings();
   renderCustomFunctions();
@@ -872,6 +909,20 @@ function toggleSheetInvert(isChecked) {
   state.sheetStyle.invert = isChecked;
   saveState();
   applySheetStyle();
+}
+
+function setFlashTempoColor(color) {
+  state.flashTempoColor = color;
+  applyFlashTempoColor();
+  saveState();
+}
+
+function applyFlashTempoColor() {
+  const color = /^#[0-9a-f]{6}$/i.test(state.flashTempoColor || "") ? state.flashTempoColor : "#10b981";
+  state.flashTempoColor = color;
+  document.documentElement.style.setProperty("--flash-line-color", color);
+  const colorInput = document.getElementById("flash-tempo-color");
+  if (colorInput) colorInput.value = color;
 }
 
 function applySheetStyle() {
@@ -1110,36 +1161,71 @@ function renderCustomFunctions() {
       btn.textContent = label;
       if (fn.id === "visual_metronome") {
         btn.id = "btn-flash-tempo";
-        btn.setAttribute("aria-pressed", String(flashTempoIntervalId !== null));
-        btn.classList.toggle("active", flashTempoIntervalId !== null);
-        btn.onclick = () => {
-          if (state.flashTempoMode === "hold") return;
+        updateFlashTempoButton(btn, flashTempoIntervalId !== null);
+        let pressSource = null;
+        let holdTimerId = null;
+        let holdTriggered = false;
+        let lastHandledAt = -Infinity;
+
+        const beginPress = source => {
+          if (pressSource !== null) return;
+          pressSource = source;
+          holdTriggered = false;
+          holdTimerId = setTimeout(() => {
+            if (pressSource !== source) return;
+            holdTriggered = true;
+            startTemporaryFlashTempo(getCurrentItem());
+          }, 400);
+        };
+        const endPress = source => {
+          if (pressSource !== source) return;
+          clearTimeout(holdTimerId);
+          holdTimerId = null;
+          pressSource = null;
+          lastHandledAt = performance.now();
+          if (holdTriggered) stopTemporaryFlashTempo();
+          else fn.action(null, getCurrentItem());
+          holdTriggered = false;
+        };
+        const cancelPress = source => {
+          if (pressSource !== source) return;
+          clearTimeout(holdTimerId);
+          holdTimerId = null;
+          pressSource = null;
+          if (holdTriggered) stopTemporaryFlashTempo();
+          holdTriggered = false;
+        };
+
+        btn.onclick = event => {
+          if (event.detail !== 0 || pressSource !== null || performance.now() - lastHandledAt < 500) return;
           fn.action(null, getCurrentItem());
         };
         btn.addEventListener("pointerdown", event => {
-          if (state.flashTempoMode !== "hold" || event.button !== 0) return;
-          event.preventDefault();
-          startFlashTempo(getCurrentItem());
+          if (!event.isPrimary || event.button !== 0) return;
+          beginPress("pointer");
+          if (btn.setPointerCapture) btn.setPointerCapture(event.pointerId);
         });
         btn.addEventListener("pointerup", () => {
-          if (state.flashTempoMode === "hold") stopFlashTempo();
+          endPress("pointer");
         });
         btn.addEventListener("pointercancel", () => {
-          if (state.flashTempoMode === "hold") stopFlashTempo();
+          cancelPress("pointer");
         });
-        btn.addEventListener("pointerleave", event => {
-          if (state.flashTempoMode === "hold" && event.buttons !== 0) stopFlashTempo();
+        btn.addEventListener("lostpointercapture", () => {
+          cancelPress("pointer");
         });
         btn.addEventListener("keydown", event => {
-          if (state.flashTempoMode !== "hold" || (event.code !== "Space" && event.code !== "Enter") || event.repeat) return;
+          if ((event.code !== "Space" && event.code !== "Enter") || event.repeat) return;
           event.preventDefault();
-          startFlashTempo(getCurrentItem());
+          beginPress(event.code);
         });
         btn.addEventListener("keyup", event => {
-          if (state.flashTempoMode === "hold" && (event.code === "Space" || event.code === "Enter")) stopFlashTempo();
+          if (event.code !== "Space" && event.code !== "Enter") return;
+          event.preventDefault();
+          endPress(event.code);
         });
         btn.addEventListener("blur", () => {
-          if (state.flashTempoMode === "hold") stopFlashTempo();
+          if (pressSource !== null) cancelPress(pressSource);
         });
       } else {
         btn.onclick = () => {
@@ -1164,16 +1250,25 @@ function renderCustomFunctions() {
   });
 }
 
-function setFlashTempoMode(mode) {
-  if (mode !== "toggle" && mode !== "hold") return;
-  if (flashTempoIntervalId !== null) stopFlashTempo();
-  state.flashTempoMode = mode;
-  saveState();
+function toggleFlashTempo(item) {
+  if (flashTempoToggleOn) {
+    flashTempoToggleOn = false;
+    if (!flashTempoHoldActive) stopFlashTempo();
+    else setFlashTempoButtonActive(flashTempoIntervalId !== null);
+    return;
+  }
+
+  flashTempoToggleOn = startFlashTempo(item);
 }
 
-function toggleFlashTempo(item) {
-  if (flashTempoIntervalId !== null) stopFlashTempo();
-  else startFlashTempo(item);
+function startTemporaryFlashTempo(item) {
+  flashTempoHoldActive = startFlashTempo(item);
+}
+
+function stopTemporaryFlashTempo() {
+  flashTempoHoldActive = false;
+  if (!flashTempoToggleOn) stopFlashTempo();
+  else setFlashTempoButtonActive(flashTempoIntervalId !== null);
 }
 
 function startFlashTempo(item) {
@@ -1191,17 +1286,21 @@ function startFlashTempo(item) {
 }
 
 function pulseFlashTempo(intervalMs) {
-  const stage = document.getElementById("pdf-stage");
-  stage.style.outline = "6px solid #10b981";
+  const line = document.getElementById("flash-tempo-line");
+  line.classList.remove("active");
+  void line.offsetWidth;
+  line.classList.add("active");
   if (flashTempoPulseTimeoutId !== null) clearTimeout(flashTempoPulseTimeoutId);
   flashTempoPulseTimeoutId = setTimeout(() => {
-    stage.style.outline = "none";
+    line.classList.remove("active");
     flashTempoPulseTimeoutId = null;
   }, Math.min(180, intervalMs * 0.4));
 }
 
 function stopFlashTempo() {
   const wasRunning = flashTempoIntervalId !== null;
+  flashTempoToggleOn = false;
+  flashTempoHoldActive = false;
   if (wasRunning) {
     clearInterval(flashTempoIntervalId);
     flashTempoIntervalId = null;
@@ -1211,7 +1310,7 @@ function stopFlashTempo() {
     flashTempoPulseTimeoutId = null;
   }
 
-  document.getElementById("pdf-stage").style.outline = "none";
+  document.getElementById("flash-tempo-line").classList.remove("active");
   setFlashTempoButtonActive(false);
   if (wasRunning) document.getElementById("flash-tempo-feedback").textContent = "";
 }
@@ -1219,8 +1318,21 @@ function stopFlashTempo() {
 function setFlashTempoButtonActive(isActive) {
   const button = document.getElementById("btn-flash-tempo");
   if (!button) return;
-  button.classList.toggle("active", isActive);
+  updateFlashTempoButton(button, isActive);
+}
+
+function updateFlashTempoButton(button, isActive) {
+  const label = state.lang === "fr"
+    ? (isActive ? "⏱ Tempo Visuel · ACTIF" : "⏱ Tempo Visuel · ARRÊT")
+    : (isActive ? "⏱ Flash Tempo · ON" : "⏱ Flash Tempo · OFF");
+  const instructions = state.lang === "fr"
+    ? "Cliquez ou touchez pour activer ou désactiver ; maintenez pour un flash temporaire."
+    : "Click or tap to switch on or off; press and hold for temporary flashing.";
+  button.textContent = label;
+  button.classList.toggle("flash-tempo-on", isActive);
   button.setAttribute("aria-pressed", String(isActive));
+  button.setAttribute("aria-label", `${label}. ${instructions}`);
+  button.title = instructions;
 }
 
 function changeFunctionLocation(fnId, newLoc) {
@@ -1235,6 +1347,7 @@ function switchTopMode(mode) {
   document.getElementById("use-view").classList.toggle("active", mode === "use");
   document.getElementById("edit-view").classList.toggle("active", mode === "edit");
   document.getElementById("use-view-toggle").classList.toggle("visible", mode === "use");
+  updateUsePdfPlaylistSwitcher();
 
   if (mode === "use") loadPlaylistInUse(state.lastPlaylistId);
   else {
@@ -1253,6 +1366,13 @@ function switchUsePanelView(view) {
   document.getElementById("btn-use-pdf-view").classList.toggle("active", !playlistView);
   document.getElementById("btn-use-playlist-view").setAttribute("aria-pressed", String(playlistView));
   document.getElementById("btn-use-pdf-view").setAttribute("aria-pressed", String(!playlistView));
+  updateUsePdfPlaylistSwitcher();
+}
+
+function updateUsePdfPlaylistSwitcher() {
+  const useView = document.getElementById("use-view");
+  const showSwitcher = useView.classList.contains("active") && useView.classList.contains("pdf-only");
+  document.getElementById("use-pdf-playlist-switcher").classList.toggle("visible", showSwitcher);
 }
 
 function switchEditTab(tabName, btnEl) {
@@ -1294,12 +1414,17 @@ function applyTranslations() {
 function renderLabelEditor() {
   const container = document.getElementById("label-editor-list");
   container.innerHTML = "";
-  const currentDict = state.labels[state.lang];
+  const currentDict = state.labels[state.lang] || {};
+  const defaultDict = DEFAULT_LABELS[state.lang] || DEFAULT_LABELS.en;
   Object.keys(DEFAULT_LABELS.en).forEach(key => {
     const div = document.createElement("div");
     div.className = "lang-row";
-    const safeVal = (currentDict[key] || "").replace(/"/g, "&quot;");
-    div.innerHTML = `<label>${key} (${state.lang.toUpperCase()})</label>
+    const value = currentDict[key] === undefined || currentDict[key] === null
+      ? (defaultDict[key] || DEFAULT_LABELS.en[key] || "")
+      : currentDict[key];
+    const safeVal = String(value).replace(/"/g, "&quot;");
+    const displayKey = britishSpelling(key.replace(/_/g, " "));
+    div.innerHTML = `<label>${displayKey} (${state.lang.toUpperCase()})</label>
       <input type="text" value="${safeVal}" onchange="updateCustomLabel('${key}', this.value)">`;
     container.appendChild(div);
   });
@@ -1325,6 +1450,10 @@ function loadPlaylistInUse(playlistId) {
   state.lastPlaylistId = playlistId;
   const playlist = state.playlists[playlistId];
   if (playlist) state.activeGroupId = playlist.groupId;
+  ["use-playlist-select", "use-playlist-select-pdf"].forEach(selectId => {
+    const select = document.getElementById(selectId);
+    if (select) select.value = playlistId || "";
+  });
   saveState();
 
   const pl = playlist;
@@ -1340,11 +1469,54 @@ function loadPlaylistInUse(playlistId) {
     const song = state.songs[item.songId];
     if (!song) return;
     const numDisplay = pl.autoNumber ? (idx + 1) : (item.customNum || "-");
-    const cueCount = (item.cues && item.cues.length > 0) ? `<span class="cue-badge">${item.cues.length} cue(s)</span>` : "";
 
     const li = document.createElement("li");
     li.className = "song-item" + (idx === state.activeSongIndex ? " playing" : "");
-    li.innerHTML = `<span class="song-num">${numDisplay}</span><span class="song-title">${song.title}</span>${cueCount}`;
+    const number = document.createElement("span");
+    number.className = "song-num";
+    number.textContent = numDisplay;
+    const title = document.createElement("span");
+    title.className = "song-title";
+    title.textContent = song.title;
+    li.append(number, title);
+
+    if (item.cues && item.cues.length > 0) {
+      const cueCount = document.createElement("span");
+      cueCount.className = "cue-badge";
+      cueCount.textContent = `${item.cues.length} cue(s)`;
+      li.appendChild(cueCount);
+    }
+
+    const tempoControl = document.createElement("div");
+    tempoControl.className = "use-song-tempo";
+    tempoControl.addEventListener("click", event => event.stopPropagation());
+    const bpmField = document.createElement("label");
+    bpmField.className = "tempo-field";
+    const bpmLabel = document.createElement("span");
+    bpmLabel.setAttribute("data-i18n", "flash_bpm");
+    const labelDict = state.labels[state.lang] || DEFAULT_LABELS[state.lang];
+    bpmLabel.textContent = labelDict.flash_bpm || DEFAULT_LABELS[state.lang].flash_bpm;
+    const bpmInput = document.createElement("input");
+    bpmInput.type = "number";
+    bpmInput.min = "20";
+    bpmInput.max = "300";
+    bpmInput.step = "1";
+    bpmInput.id = `use-song-bpm-${idx}`;
+    bpmInput.value = item.flashTempo === undefined || item.flashTempo === null ? "" : item.flashTempo;
+    bpmInput.setAttribute("aria-label", state.lang === "fr" ? "Tempo flash en battements par minute" : "Flash tempo in beats per minute");
+    bpmInput.addEventListener("change", () => updateItemFlashTempo(idx, bpmInput.value));
+    bpmField.append(bpmLabel, bpmInput);
+    const tapButton = document.createElement("button");
+    tapButton.type = "button";
+    tapButton.className = "success";
+    tapButton.setAttribute("data-i18n", "tap_tempo");
+    tapButton.textContent = labelDict.tap_tempo || DEFAULT_LABELS[state.lang].tap_tempo;
+    tapButton.addEventListener("click", event => {
+      event.stopPropagation();
+      tapTempoForItem(idx, tapButton);
+    });
+    tempoControl.append(bpmField, tapButton);
+    li.appendChild(tempoControl);
     li.onclick = () => {
       selectSongToPerform(idx);
       switchUsePanelView("pdf");
@@ -1881,6 +2053,13 @@ function updateItemFlashTempo(index, value) {
   if (bpm !== null && (!Number.isInteger(bpm) || bpm < 20 || bpm > 300)) {
     const dict = state.labels[state.lang] || DEFAULT_LABELS[state.lang];
     alert(dict.flash_bpm_range || DEFAULT_LABELS[state.lang].flash_bpm_range);
+    const useBpmInput = document.getElementById(`use-song-bpm-${index}`);
+    const currentItem = state.playlists[state.lastPlaylistId].items[index];
+    if (useBpmInput) {
+      useBpmInput.value = currentItem.flashTempo === undefined || currentItem.flashTempo === null
+        ? ""
+        : currentItem.flashTempo;
+    }
     refreshAllUI();
     return;
   }
@@ -1931,9 +2110,9 @@ function tapTempoForItem(index, button) {
   const bpm = Math.round(60000 / averageInterval);
   if (bpm < 20 || bpm > 300) return;
 
-  const bpmInput = button.parentElement.querySelector(".tempo-field input");
-  if (bpmInput) bpmInput.value = bpm;
   updateItemFlashTempo(index, String(bpm));
+  const bpmInput = document.getElementById(`use-song-bpm-${index}`);
+  if (bpmInput) bpmInput.value = bpm;
 }
 
 function renameSong(songId, newTitle) {
@@ -1980,7 +2159,7 @@ function refreshAllUI() {
     });
   });
 
-  ["use-playlist-select", "export-playlist-select"].forEach(selId => {
+  ["use-playlist-select", "use-playlist-select-pdf", "export-playlist-select"].forEach(selId => {
     const sel = document.getElementById(selId);
     sel.innerHTML = "";
     Object.values(state.playlists).forEach(pl => {
@@ -1993,7 +2172,6 @@ function refreshAllUI() {
   });
 
   document.getElementById("chk-auto-num").checked = currentPl.autoNumber;
-  document.getElementById("flash-tempo-mode").value = state.flashTempoMode;
 
   const pickerEl = document.getElementById("edit-library-picker");
   const masterEl = document.getElementById("master-library-list");
@@ -2075,7 +2253,6 @@ function refreshAllUI() {
           <span data-i18n="flash_bpm">Flash BPM</span>
           <input type="number" min="20" max="300" step="1" value="${flashTempo}" aria-label="${state.lang === "fr" ? "Tempo flash en battements par minute" : "Flash tempo in beats per minute"}" onchange="updateItemFlashTempo(${idx}, this.value)">
         </label>
-        <button type="button" class="success" onclick="tapTempoForItem(${idx}, this)" data-i18n="tap_tempo">Tap Tempo</button>
         <button class="midi-ui-hidden" onclick="addCueToItem(${idx})" style="font-size:12px; padding:6px 10px;">+ Cue</button>
         <button onclick="movePlaylistItem(${idx}, -1)">▲</button>
         <button onclick="movePlaylistItem(${idx}, 1)">▼</button>
