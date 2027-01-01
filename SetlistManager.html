@@ -31,15 +31,34 @@
   body { margin: 0; padding: 0; background: var(--bg); color: var(--text); height: 100vh; height: 100dvh; display: flex; flex-direction: column; overflow: hidden; overscroll-behavior-y: contain; }
 
   header {
-    display: flex; justify-content: space-between; align-items: flex-start;
+    display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    grid-template-areas: "modes view-toggle right" "pdf-info pdf-info pdf-info";
+    align-items: start;
     background: var(--surface); padding: 10px 14px; border-bottom: 1px solid var(--border);
-    flex-shrink: 0; gap: 8px; flex-wrap: wrap;
+    flex-shrink: 0; gap: 8px;
   }
   .mode-tabs, .custom-plugin-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-  .header-mode-stack { display: flex; flex-direction: column; gap: 4px; }
-  .pdf-playlist-switcher { display: none; flex-direction: column; gap: 4px; min-width: 220px; }
-  .pdf-playlist-switcher.visible { display: flex; }
-  #use-view-toggle { display: none; }
+  .header-mode-stack { grid-area: modes; display: flex; flex-direction: column; gap: 4px; }
+  .header-right-controls { grid-area: right; display: flex; justify-self: end; align-items: flex-start; gap: 8px; }
+  .pdf-playlist-switcher { display: flex; flex-direction: column; gap: 4px; min-width: 220px; }
+  .use-pdf-header-info {
+    grid-area: pdf-info; display: none; align-items: center; gap: 16px; min-width: 0;
+  }
+  .use-pdf-header-info.visible { display: flex; }
+  .use-pdf-song-info {
+    position: relative; align-self: stretch; display: flex; align-items: center;
+    flex: 1; min-width: 0; min-height: 58px; text-align: left; overflow: hidden;
+  }
+  .use-pdf-song-heading {
+    display: flex; align-items: center; gap: 12px; width: 100%; min-width: 0;
+  }
+  .use-pdf-song-info strong {
+    display: block; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+    white-space: nowrap; font-size: 24px; line-height: 1.2;
+  }
+  #flash-tempo-feedback { flex: 0 0 auto; font-size: 16px; font-weight: 700; white-space: nowrap; }
+  #stage-cue-info { position: absolute; right: 0; bottom: 0; left: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #use-view-toggle { display: none; grid-area: view-toggle; justify-self: center; }
   #use-view-toggle.visible { display: flex; }
   button {
     background: var(--surface-light); color: var(--text); border: 1px solid var(--border);
@@ -101,10 +120,18 @@
   .pdf-stage.controls-bottom { flex-direction: column-reverse; }
 
   .stage-bar {
-    display: flex; justify-content: space-between; align-items: center;
-    padding: 8px 14px; background: var(--surface); border-bottom: 1px solid var(--border); gap: 8px;
+    display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto;
+    grid-template-areas: "prev pages functions next";
+    align-items: center; padding: 8px 14px; background: var(--surface); border-bottom: 1px solid var(--border); gap: 8px;
     z-index: 2;
   }
+  .stage-song-prev { grid-area: prev; }
+  .stage-pdf-toolbar {
+    grid-area: pages; min-width: 0; flex-wrap: nowrap;
+    background: transparent; border: 0; padding: 0;
+  }
+  #stage-custom-functions { grid-area: functions; flex-wrap: nowrap; }
+  .stage-song-next { grid-area: next; }
   .pdf-stage.controls-bottom .stage-bar { border-bottom: none; border-top: 1px solid var(--border); }
 
   /* PDF Wrapper + Color Filter / Tint Overlay */
@@ -119,6 +146,7 @@
   }
   .pdf-toolbar button { padding: 7px 10px; min-width: 40px; flex-shrink: 0; white-space: nowrap; }
   #pdf-page-status { min-width: 92px; text-align: center; font-size: 13px; }
+  .stage-bar button { min-height: 56px; padding: 12px 16px; font-size: 16px; }
   #pdf-viewer {
     flex: 1; min-height: 0; width: 100%; overflow: auto; position: relative;
     display: flex; justify-content: flex-start; align-items: flex-start; background: #525659;
@@ -211,15 +239,32 @@
   .swatch-btn.selected { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
 
   @media (max-width: 768px) {
-    header { padding: 6px 8px; gap: 5px; }
+    header {
+      padding: 6px 8px; gap: 5px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      grid-template-areas: "modes right" "view-toggle view-toggle" "pdf-info pdf-info";
+    }
     header button { min-height: 42px; padding: 8px 10px; }
+    .header-right-controls { justify-self: end; }
+    #use-view-toggle { justify-self: center; }
+    .use-pdf-header-info { align-items: center; gap: 8px; }
+    .use-pdf-song-heading { gap: 8px; }
+    .use-pdf-song-info strong { font-size: 20px; }
+    #flash-tempo-feedback { font-size: 15px; }
+    .pdf-playlist-switcher { min-width: 200px; }
     #midi-status { display: none; }
     #use-view:not(.layout-bottom) { flex-direction: column; }
     #use-view:not(.layout-bottom) .sidebar { width: 100%; height: 32%; max-height: 260px; border-right: none; border-bottom: 1px solid var(--border); }
     #use-view.layout-bottom .sidebar { height: 32%; max-height: 260px; }
     #use-view.playlist-only .sidebar { height: 100%; max-height: none; border: none; }
-    .stage-bar { padding: 6px 8px; }
-    .stage-bar button { min-height: 44px; padding: 8px 9px; font-size: 13px; }
+    .stage-bar {
+      padding: 6px 8px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      grid-template-areas: "prev next" "functions functions" "pages pages";
+    }
+    .stage-bar #stage-custom-functions { min-width: 0; justify-content: center; flex-wrap: wrap; }
+    .stage-bar button { min-height: 56px; padding: 11px 13px; font-size: 15px; }
+    .stage-pdf-toolbar { width: 100%; overflow-x: auto; justify-content: flex-start; }
+    .stage-bar .stage-pdf-toolbar button { min-height: 56px; padding: 11px 13px; font-size: 15px; }
+    .stage-pdf-toolbar #pdf-page-status { flex: 0 0 72px; }
     .sub-nav { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; }
     .sub-nav button { flex: 0 0 auto; min-height: 44px; }
     #edit-view { padding: 8px; }
@@ -242,21 +287,30 @@
       <button id="btn-mode-use" class="active" onclick="switchTopMode('use')" data-i18n="top_use">Use</button>
       <button id="btn-mode-edit" onclick="switchTopMode('edit')" data-i18n="top_edit">Edit</button>
     </div>
-    <div id="use-pdf-playlist-switcher" class="pdf-playlist-switcher visible">
-      <div style="font-size:12px; color:var(--text-muted);" data-i18n="current_playlist">Current Playlist</div>
-      <select id="use-playlist-select-pdf" onchange="loadPlaylistInUse(this.value)"></select>
-    </div>
   </div>
   <div id="use-view-toggle" class="mode-tabs visible" role="group" aria-label="Use panel view">
     <button id="btn-use-playlist-view" onclick="switchUsePanelView('playlist')" aria-pressed="false" data-i18n="use_playlist_view">Playlist</button>
     <button id="btn-use-pdf-view" class="active" onclick="switchUsePanelView('pdf')" aria-pressed="true" data-i18n="use_pdf_view">PDF</button>
   </div>
+  <div class="header-right-controls">
+    <div id="header-custom-functions" class="custom-plugin-bar"></div>
+    <div class="header-language-controls" style="display:flex; gap:8px; align-items:center;">
+      <span id="midi-status" class="midi-ui-hidden" style="font-size:12px; color:var(--text-muted);">MIDI: ...</span>
+      <button onclick="toggleLanguage()" id="btn-lang">🌐 EN / FR</button>
+    </div>
+  </div>
 
-  <div id="header-custom-functions" class="custom-plugin-bar"></div>
-
-  <div style="display:flex; gap:8px; align-items:center;">
-    <span id="midi-status" class="midi-ui-hidden" style="font-size:12px; color:var(--text-muted);">MIDI: ...</span>
-    <button onclick="toggleLanguage()" id="btn-lang">🌐 EN / FR</button>
+  <div id="use-pdf-header-info" class="use-pdf-header-info visible">
+    <div id="use-pdf-playlist-switcher" class="pdf-playlist-switcher">
+      <select id="use-playlist-select-pdf" aria-label="Current Playlist" onchange="loadPlaylistInUse(this.value)"></select>
+    </div>
+    <div class="use-pdf-song-info">
+      <div class="use-pdf-song-heading">
+        <strong id="stage-song-title">---</strong>
+        <span id="flash-tempo-feedback" aria-label="Song BPM"></span>
+      </div>
+      <div id="stage-cue-info" style="font-size:12px; color:#fbbf24;"></div>
+    </div>
   </div>
 </header>
 
@@ -265,25 +319,25 @@
   <section id="use-view" class="view active pdf-only">
     <aside class="sidebar">
       <div class="sidebar-header">
-        <div style="font-size:12px; color:var(--text-muted);" data-i18n="current_playlist">Current Playlist</div>
-        <select id="use-playlist-select" style="width:100%; margin-top:4px;" onchange="loadPlaylistInUse(this.value)"></select>
+        <select id="use-playlist-select" style="width:100%;" aria-label="Current Playlist" onchange="loadPlaylistInUse(this.value)"></select>
       </div>
       <ul id="use-song-list" class="song-list"></ul>
     </aside>
 
     <div id="pdf-stage" class="pdf-stage">
       <div class="stage-bar">
-        <button onclick="stepSong(-1)" data-i18n="prev_song">◀ Prev</button>
-        <div style="text-align:center; flex:1; overflow:hidden;">
-          <strong id="stage-song-title" style="display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">---</strong>
-          <div id="stage-cue-info" style="font-size:12px; color:#fbbf24;"></div>
-          <div id="flash-tempo-feedback" role="status" aria-live="polite" style="font-size:12px; color:var(--accent);"></div>
+        <button class="stage-song-nav stage-song-prev" onclick="stepSong(-1)" data-i18n="prev_song">◀ Prev song</button>
+        <div class="pdf-toolbar stage-pdf-toolbar">
+          <button id="pdf-prev-page" onclick="changePdfPage(-1)" data-i18n="pdf_prev_page" aria-label="Previous PDF page" title="Previous PDF page">◀</button>
+          <span id="pdf-page-status" aria-live="polite">—</span>
+          <button id="pdf-next-page" onclick="changePdfPage(1)" data-i18n="pdf_next_page" aria-label="Next PDF page" title="Next PDF page">▶</button>
+          <button onclick="changePdfZoom(-0.2)" data-i18n="pdf_zoom_out" aria-label="Zoom out">−</button>
+          <button onclick="resetPdfZoom()" data-i18n="pdf_zoom_fit" aria-label="Fit to width">Fit</button>
+          <button onclick="changePdfZoom(0.2)" data-i18n="pdf_zoom_in" aria-label="Zoom in">+</button>
         </div>
-        <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
-          <div id="stage-custom-functions" class="custom-plugin-bar"></div>
-          <button class="midi-ui-hidden" onclick="triggerCurrentCues()" data-i18n="send_cues">⚡ Send Cues</button>
-          <button onclick="stepSong(1)" data-i18n="next_song">Next ▶</button>
-        </div>
+        <div id="stage-custom-functions" class="custom-plugin-bar"></div>
+        <button class="midi-ui-hidden" onclick="triggerCurrentCues()" data-i18n="send_cues">⚡ Send Cues</button>
+        <button class="stage-song-nav stage-song-next" onclick="stepSong(1)" data-i18n="next_song">Next song ▶</button>
       </div>
 
       <div id="empty-stage" class="empty-stage">
@@ -292,14 +346,6 @@
       </div>
 
       <div id="pdf-wrapper" class="pdf-wrapper" style="display:none;">
-        <div class="pdf-toolbar">
-          <button id="pdf-prev-page" onclick="changePdfPage(-1)" data-i18n="pdf_prev_page" aria-label="Previous PDF page" title="Previous PDF page">◀</button>
-          <span id="pdf-page-status" aria-live="polite">—</span>
-          <button id="pdf-next-page" onclick="changePdfPage(1)" data-i18n="pdf_next_page" aria-label="Next PDF page" title="Next PDF page">▶</button>
-          <button onclick="changePdfZoom(-0.2)" data-i18n="pdf_zoom_out" aria-label="Zoom out">−</button>
-          <button onclick="resetPdfZoom()" data-i18n="pdf_zoom_fit" aria-label="Fit to width">Fit</button>
-          <button onclick="changePdfZoom(0.2)" data-i18n="pdf_zoom_in" aria-label="Zoom in">+</button>
-        </div>
         <div id="flash-tempo-line" aria-hidden="true"></div>
         <div id="pdf-viewer">
           <canvas id="pdf-canvas"></canvas>
@@ -600,8 +646,8 @@ const DEFAULT_LABELS = {
     top_use: "Use",
     top_edit: "Edit",
     current_playlist: "Current Playlist",
-    prev_song: "◀ Prev",
-    next_song: "Next ▶",
+    prev_song: "◀ Prev song",
+    next_song: "Next song ▶",
     use_playlist_view: "Playlist",
     use_pdf_view: "PDF",
     send_cues: "⚡ Send Cues",
@@ -673,8 +719,8 @@ const DEFAULT_LABELS = {
     top_use: "Utiliser",
     top_edit: "Éditer",
     current_playlist: "Liste de lecture actuelle",
-    prev_song: "◀ Préc.",
-    next_song: "Suiv. ▶",
+    prev_song: "◀ Chanson précédente",
+    next_song: "Chanson suivante ▶",
     use_playlist_view: "Liste",
     use_pdf_view: "PDF",
     send_cues: "⚡ Envoyer Cues",
@@ -828,15 +874,21 @@ async function loadState() {
             }
           });
         }
-        const previousActionLabels = {
-          en: { new_group: "+ Group", new_playlist: "+ Blank Playlist" },
-          fr: { new_group: "+ Groupe", new_playlist: "+ Liste vierge" }
+        const previousLabels = {
+          en: {
+            new_group: "+ Group", new_playlist: "+ Blank Playlist",
+            prev_song: "◀ Prev", next_song: "Next ▶"
+          },
+          fr: {
+            new_group: "+ Groupe", new_playlist: "+ Liste vierge",
+            prev_song: "◀ Préc.", next_song: "Suiv. ▶"
+          }
         };
-        Object.keys(previousActionLabels).forEach(lang => {
+        Object.keys(previousLabels).forEach(lang => {
           const currentLabels = state.labels[lang];
           if (!currentLabels) return;
-          Object.keys(previousActionLabels[lang]).forEach(key => {
-            if (currentLabels[key] === previousActionLabels[lang][key]) {
+          Object.keys(previousLabels[lang]).forEach(key => {
+            if (currentLabels[key] === previousLabels[lang][key]) {
               currentLabels[key] = DEFAULT_LABELS[lang][key];
             }
           });
@@ -1332,7 +1384,6 @@ function startFlashTempo(item) {
   if (!Number.isInteger(bpm) || bpm < 20 || bpm > 300) return false;
 
   const intervalMs = 60000 / bpm;
-  document.getElementById("flash-tempo-feedback").textContent = `${bpm} BPM`;
   pulseFlashTempo(intervalMs);
   flashTempoIntervalId = setInterval(() => pulseFlashTempo(intervalMs), intervalMs);
   setFlashTempoButtonActive(true);
@@ -1366,7 +1417,6 @@ function stopFlashTempo() {
 
   document.getElementById("flash-tempo-line").classList.remove("active");
   setFlashTempoButtonActive(false);
-  if (wasRunning) document.getElementById("flash-tempo-feedback").textContent = "";
 }
 
 function setFlashTempoButtonActive(isActive) {
@@ -1427,7 +1477,7 @@ function switchUsePanelView(view) {
 function updateUsePdfPlaylistSwitcher() {
   const useView = document.getElementById("use-view");
   const showSwitcher = useView.classList.contains("active") && useView.classList.contains("pdf-only");
-  document.getElementById("use-pdf-playlist-switcher").classList.toggle("visible", showSwitcher);
+  document.getElementById("use-pdf-header-info").classList.toggle("visible", showSwitcher);
 }
 
 function switchEditTab(tabName, btnEl) {
@@ -1588,7 +1638,6 @@ function selectSongToPerform(index) {
   if (!pl || !pl.items[index]) return showEmptyStage();
 
   stopFlashTempo();
-  document.getElementById("flash-tempo-feedback").textContent = "";
   state.activeSongIndex = index;
   const item = pl.items[index];
   const song = state.songs[item.songId];
@@ -1599,6 +1648,7 @@ function selectSongToPerform(index) {
   });
 
   document.getElementById("stage-song-title").textContent = song.title;
+  updateStageSongBpm(item);
   document.getElementById("stage-cue-info").textContent = "";
   executeSongCues(item);
 
@@ -1607,6 +1657,12 @@ function selectSongToPerform(index) {
   wrapper.style.display = "flex";
   empty.style.display = "none";
   loadPdfDocument(song);
+}
+
+function updateStageSongBpm(item) {
+  const bpm = item && item.flashTempo;
+  document.getElementById("flash-tempo-feedback").textContent =
+    bpm === undefined || bpm === null ? "" : `${bpm} BPM`;
 }
 
 function getPdfJs() {
@@ -2175,6 +2231,7 @@ function updateItemFlashTempo(index, value) {
   if (item.flashTempo === bpm) return;
   pushUndo();
   item.flashTempo = bpm;
+  if (index === state.activeSongIndex) updateStageSongBpm(item);
   saveState();
 }
 
@@ -2251,6 +2308,7 @@ function refreshAllUI() {
   });
 
   const currentPl = state.playlists[state.lastPlaylistId];
+  updateStageSongBpm(currentPl && currentPl.items[state.activeSongIndex]);
   const groupPlaylists = Object.values(state.playlists).filter(pl => pl.groupId === state.activeGroupId);
   const editPlaylistSelect = document.getElementById("edit-playlist-select");
   const libraryPlaylistSelect = document.getElementById("library-playlist-select");
