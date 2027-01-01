@@ -172,6 +172,7 @@
   .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
   .card h3 { margin-top: 0; margin-bottom: 10px; font-size: 17px; }
   .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+  .playlist-toolbar-label { margin-left: 32px; }
 
   input[type="text"], input[type="number"], select {
     background: var(--bg); color: var(--text); border: 1px solid var(--border);
@@ -325,10 +326,12 @@
         <div class="toolbar">
           <label for="edit-group-select" data-i18n="group_label">Group</label>
           <select id="edit-group-select" onchange="selectGroup(this.value)"></select>
-          <button onclick="createNewGroup()" data-i18n="new_group">+ Group</button>
+          <button onclick="createNewGroup()" data-i18n="new_group">New Group</button>
           <button onclick="renameCurrentGroup()" data-i18n="rename_group">Rename Group</button>
+          <button class="danger" onclick="deleteCurrentGroup()" data-i18n="delete_group">Delete Group</button>
+          <label class="playlist-toolbar-label" for="edit-playlist-select" data-i18n="playlist_label">Playlist</label>
           <select id="edit-playlist-select" onchange="selectEditPlaylist(this.value)"></select>
-          <button onclick="createNewPlaylist()" data-i18n="new_playlist">+ Blank Playlist</button>
+          <button onclick="createNewPlaylist()" data-i18n="new_playlist">New Playlist</button>
           <button onclick="renameCurrentPlaylist()" data-i18n="rename_playlist">Rename</button>
           <button class="danger" onclick="deleteCurrentPlaylist()" data-i18n="delete_playlist">Delete</button>
         </div>
@@ -614,7 +617,7 @@ const DEFAULT_LABELS = {
     tab_share: "3. Transfer / Share",
     tab_labels: "4. Menu Names (FR/EN)",
     tab_layout: "5. Layout & Options",
-    new_playlist: "+ Blank Playlist",
+    new_playlist: "New Playlist",
     rename_playlist: "Rename",
     delete_playlist: "Delete",
     undo: "↩ Undo",
@@ -628,9 +631,11 @@ const DEFAULT_LABELS = {
     add_song_to_playlist: "+ Add to Playlist",
     empty_group_library: "No songs in this group's library yet. Add PDFs above to make them available for this playlist.",
     group_label: "Group",
+    playlist_label: "Playlist",
     current_group: "Current group:",
-    new_group: "+ Group",
+    new_group: "New Group",
     rename_group: "Rename Group",
+    delete_group: "Delete Group",
     available_songs: "All Songs",
     add_pdfs: "+ Add PDFs",
     playlist_songs: "Songs in This Playlist",
@@ -685,7 +690,7 @@ const DEFAULT_LABELS = {
     tab_share: "3. Transférer / Partager",
     tab_labels: "4. Noms des menus (FR/EN)",
     tab_layout: "5. Disposition & Options",
-    new_playlist: "+ Liste vierge",
+    new_playlist: "Nouvelle liste",
     rename_playlist: "Renommer",
     delete_playlist: "Supprimer",
     undo: "↩ Annuler",
@@ -699,9 +704,11 @@ const DEFAULT_LABELS = {
     add_song_to_playlist: "+ Ajouter à la liste",
     empty_group_library: "Aucun morceau dans la bibliothèque de ce groupe. Ajoutez des PDF ci-dessus pour les ajouter à cette liste.",
     group_label: "Groupe",
+    playlist_label: "Liste de lecture",
     current_group: "Groupe actuel :",
-    new_group: "+ Groupe",
+    new_group: "Nouveau groupe",
     rename_group: "Renommer le groupe",
+    delete_group: "Supprimer le groupe",
     available_songs: "Tous les morceaux",
     add_pdfs: "+ Ajouter des PDF",
     playlist_songs: "Morceaux dans la liste",
@@ -821,6 +828,19 @@ async function loadState() {
             }
           });
         }
+        const previousActionLabels = {
+          en: { new_group: "+ Group", new_playlist: "+ Blank Playlist" },
+          fr: { new_group: "+ Groupe", new_playlist: "+ Liste vierge" }
+        };
+        Object.keys(previousActionLabels).forEach(lang => {
+          const currentLabels = state.labels[lang];
+          if (!currentLabels) return;
+          Object.keys(previousActionLabels[lang]).forEach(key => {
+            if (currentLabels[key] === previousActionLabels[lang][key]) {
+              currentLabels[key] = DEFAULT_LABELS[lang][key];
+            }
+          });
+        });
         if (!state.layout) state.layout = { sidebarPos: 'left', controlsPos: 'top' };
         if (!state.sheetStyle) state.sheetStyle = { presetId: 'normal', color: 'transparent', invert: false };
         if (!state.gestures) state.gestures = { left: 'next', right: 'prev', up: 'disabled', down: 'disabled', threshold: 60, verticalEnabled: false };
@@ -1930,6 +1950,55 @@ function renameCurrentGroup() {
   refreshAllUI();
 }
 
+function deleteCurrentGroup() {
+  const group = state.groups[state.activeGroupId];
+  if (!group) return;
+
+  const groupPlaylists = Object.values(state.playlists).filter(pl => pl.groupId === group.id);
+  const populatedPlaylist = groupPlaylists.find(pl => Array.isArray(pl.items) && pl.items.length > 0);
+  if (populatedPlaylist) {
+    alert(state.lang === "fr"
+      ? "Supprimez d'abord les morceaux des listes de ce groupe avant de supprimer le groupe."
+      : "Remove all songs from this group's playlists before deleting the group.");
+    return;
+  }
+
+  if (Object.keys(state.groups).length <= 1) {
+    alert(state.lang === "fr"
+      ? "Impossible de supprimer le dernier groupe."
+      : "Cannot delete the last group.");
+    return;
+  }
+
+  const confirmation = state.lang === "fr"
+    ? `Êtes-vous sûr de vouloir supprimer le groupe « ${group.name} », ses listes vides et sa bibliothèque Tous les morceaux ? Cette action est irréversible.`
+    : `Are you sure you want to delete the group "${group.name}", its empty playlists, and its All Songs library? This cannot be undone.`;
+  if (!confirm(confirmation)) return;
+
+  groupPlaylists.forEach(pl => delete state.playlists[pl.id]);
+  Object.keys(state.songs).forEach(songId => {
+    if (state.songs[songId].groupId === group.id) delete state.songs[songId];
+  });
+  delete state.groups[group.id];
+
+  const nextGroup = Object.values(state.groups)[0];
+  let nextPlaylist = Object.values(state.playlists).find(pl => pl.groupId === nextGroup.id);
+  if (!nextPlaylist) {
+    const playlistId = "pl_" + Date.now();
+    nextPlaylist = { id: playlistId, name: "Blank Playlist", groupId: nextGroup.id, autoNumber: true, items: [] };
+    state.playlists[playlistId] = nextPlaylist;
+  }
+
+  state.activeGroupId = nextGroup.id;
+  state.lastPlaylistId = nextPlaylist.id;
+  undoStack = [];
+  redoStack = [];
+  clipboardItem = null;
+  saveState();
+  refreshAllUI();
+  loadPlaylistInUse(nextPlaylist.id);
+}
+
 function deleteSongFromLibrary(songId) {
   pushUndo();
   delete state.songs[songId];
@@ -1963,15 +2032,17 @@ function renameCurrentPlaylist() {
 }
 
 function deleteCurrentPlaylist() {
-  const groupPlaylistIds = Object.values(state.playlists)
-    .filter(pl => pl.groupId === state.activeGroupId)
-    .map(pl => pl.id);
-  if (groupPlaylistIds.length <= 1) {
-    return alert(state.lang === "fr" ? "Impossible de supprimer la dernière liste du groupe." : "Cannot delete the only playlist in this group.");
+  const playlistIds = Object.keys(state.playlists);
+  if (playlistIds.length <= 1) {
+    return alert(state.lang === "fr"
+      ? "Impossible de supprimer la dernière liste. Créez d'abord une autre liste."
+      : "Cannot delete the last playlist. Create another playlist first.");
   }
   pushUndo();
   delete state.playlists[state.lastPlaylistId];
-  state.lastPlaylistId = groupPlaylistIds.find(id => id !== state.lastPlaylistId);
+  const nextPlaylist = Object.values(state.playlists)[0];
+  state.lastPlaylistId = nextPlaylist.id;
+  state.activeGroupId = nextPlaylist.groupId;
   loadPlaylistInUse(state.lastPlaylistId);
   saveState();
   refreshAllUI();
