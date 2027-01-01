@@ -135,7 +135,7 @@
   /* PDF Wrapper + Color Filter / Tint Overlay */
   .pdf-wrapper {
     flex: 1; position: relative; display: flex; flex-direction: column; width: 100%; height: 100%; overflow: hidden;
-    touch-action: pan-y pinch-zoom;
+    touch-action: pan-x pan-y pinch-zoom;
   }
   #use-view.sidebar-hidden .sidebar { display: none; }
   .pdf-toolbar {
@@ -835,7 +835,7 @@ let state = {
   labels: JSON.parse(JSON.stringify(DEFAULT_LABELS)),
   layout: { sidebarPos: 'left', controlsPos: 'top' },
   sheetStyle: { presetId: 'normal', color: 'transparent', invert: false },
-  gestures: { left: 'next', right: 'prev', up: 'disabled', down: 'disabled', threshold: 60, verticalEnabled: false },
+  gestures: { left: 'prev', right: 'next', up: 'disabled', down: 'disabled', threshold: 60, verticalEnabled: false },
   funcLocations: {},
   groups: {},
   songs: {},
@@ -894,6 +894,13 @@ function britishSpelling(text) {
     .replace(/\bcustomize\b/gi, match => match[0] === match[0].toUpperCase() ? "Customise" : "customise");
 }
 
+function migrateDefaultSwipeDirections() {
+  if (state.gestures.left === "next" && state.gestures.right === "prev") {
+    state.gestures.left = "prev";
+    state.gestures.right = "next";
+  }
+}
+
 async function loadState() {
   return new Promise((resolve) => {
     const tx = db.transaction("appState", "readonly");
@@ -931,7 +938,8 @@ async function loadState() {
         });
         if (!state.layout) state.layout = { sidebarPos: 'left', controlsPos: 'top' };
         if (!state.sheetStyle) state.sheetStyle = { presetId: 'normal', color: 'transparent', invert: false };
-        if (!state.gestures) state.gestures = { left: 'next', right: 'prev', up: 'disabled', down: 'disabled', threshold: 60, verticalEnabled: false };
+        if (!state.gestures) state.gestures = { left: 'prev', right: 'next', up: 'disabled', down: 'disabled', threshold: 60, verticalEnabled: false };
+        migrateDefaultSwipeDirections();
         if (!state.funcLocations) state.funcLocations = {};
       }
       ensureGroupState();
@@ -1161,6 +1169,8 @@ function loadGesturePreferences() {
   try {
     const saved = JSON.parse(localStorage.getItem("setlistGesturePreferences"));
     if (saved) state.gestures = { ...state.gestures, ...saved };
+    migrateDefaultSwipeDirections();
+    localStorage.setItem("setlistGesturePreferences", JSON.stringify(state.gestures));
   } catch (_) {}
 }
 
@@ -1222,13 +1232,17 @@ function executeGestureAction(action) {
 
 function initSwipeGestures() {
   const zone = document.getElementById("pdf-wrapper");
+  const viewer = document.getElementById("pdf-viewer");
   if (!zone) return;
   let startX = 0;
   let startY = 0;
   let tracking = false;
 
   zone.addEventListener("touchstart", event => {
-    if (event.touches.length !== 1) return;
+    if (event.touches.length !== 1) {
+      tracking = false;
+      return;
+    }
     const target = event.target;
     if (target.closest && target.closest("button, select, input, [role='button'], [contenteditable='true']")) return;
     if (document.getElementById("edit-view").classList.contains("active")) return;
@@ -1238,13 +1252,23 @@ function initSwipeGestures() {
   }, { passive: true });
 
   zone.addEventListener("touchmove", event => {
-    if (!tracking || event.touches.length !== 1) return;
+    if (!tracking) return;
+    if (event.touches.length !== 1) {
+      tracking = false;
+      return;
+    }
     const dx = event.touches[0].clientX - startX;
     const dy = event.touches[0].clientY - startY;
     const horizontal = Math.abs(dx) > Math.abs(dy);
-    if (horizontal && Math.abs(dx) >= Math.min(30, state.gestures.threshold * 0.5)) {
+    const threshold = Math.min(30, state.gestures.threshold * 0.5);
+    if (horizontal && Math.abs(dx) >= threshold && viewer.scrollWidth <= viewer.clientWidth + 1) {
       event.preventDefault();
-    } else if (state.gestures.verticalEnabled && Math.abs(dy) >= Math.min(30, state.gestures.threshold * 0.5)) {
+    } else if (
+      !horizontal &&
+      state.gestures.verticalEnabled &&
+      Math.abs(dy) >= threshold &&
+      viewer.scrollHeight <= viewer.clientHeight + 1
+    ) {
       event.preventDefault();
     }
   }, { passive: false });
@@ -1252,18 +1276,28 @@ function initSwipeGestures() {
   zone.addEventListener("touchend", event => {
     if (!tracking) return;
     tracking = false;
-    if (event.changedTouches.length !== 1) return;
+    if (event.touches.length !== 0 || event.changedTouches.length !== 1) return;
     const dx = event.changedTouches[0].clientX - startX;
     const dy = event.changedTouches[0].clientY - startY;
     const threshold = Number(state.gestures.threshold) || 60;
     let direction = null;
+    const horizontalPageScroll = viewer.scrollWidth > viewer.clientWidth + 1;
+    const verticalPageScroll = viewer.scrollHeight > viewer.clientHeight + 1;
 
-    if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) >= threshold) {
+    if (!horizontalPageScroll && Math.abs(dx) > Math.abs(dy) && Math.abs(dx) >= threshold) {
       direction = dx < 0 ? "left" : "right";
-    } else if (state.gestures.verticalEnabled && Math.abs(dy) >= threshold) {
+    } else if (
+      !verticalPageScroll &&
+      state.gestures.verticalEnabled &&
+      Math.abs(dy) >= threshold
+    ) {
       direction = dy < 0 ? "up" : "down";
     }
     if (direction) executeGestureAction(state.gestures[direction]);
+  }, { passive: true });
+
+  zone.addEventListener("touchcancel", () => {
+    tracking = false;
   }, { passive: true });
 }
 
