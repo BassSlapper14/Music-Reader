@@ -273,7 +273,7 @@
     .stage-bar .stage-pdf-toolbar #pdf-page-status {
       min-width: 44px; flex: 0 0 44px; font-size: 10px; letter-spacing: -0.1px;
     }
-    .sheet-tint-button-label, #btn-flash-tempo .metronome-button-label { display: none; }
+  
     .sub-nav { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; }
     .sub-nav button { flex: 0 0 auto; min-height: 44px; }
     #edit-view { padding: 8px; }
@@ -282,11 +282,12 @@
     .song-item { min-height: 48px; }
   }
 
-  @media (max-width: 480px) {
+  @media (max-width: 670px) {
+    .sheet-tint-button-label, #btn-flash-tempo .metronome-button-label { display: none; }
     header { padding: 6px; gap: 4px; }
     .header-mode-stack .mode-tabs, #use-view-toggle { gap: 4px; flex-wrap: nowrap; }
     .header-mode-stack .mode-tabs button, #use-view-toggle button {
-      padding: 6px; font-size: 13px;
+      padding: 8px; font-size: 13px;
     }
     .header-right-controls { min-width: 0; gap: 2px; }
     .header-language-controls { min-width: 0; }
